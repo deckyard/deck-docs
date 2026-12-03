@@ -1,0 +1,22 @@
+[package]
+name = "@deckyard/docs"
+version = "0.1.0"
+description = "Read, edit and write word-processing documents - DOCX, ODT and RTF - over one document model, with a doctree bridge"
+license = "LGPL-3.0-only"
+authors = ["mplx <mplx@jennifer-lang.dev>"]
+# No capability: every codec works on bytes; only open and save touch the
+# disk, through fs.
+capabilities = []
+keywords = ["jennifer", "deck", "docx", "odt", "rtf", "ooxml", "opendocument", "word-processing", "documents", "doctree"]
+
+[package.urls]
+deck = "https://raw.githubusercontent.com/deckyard/deck-docs/main/deck.toml"
+homepage = "https://github.com/deckyard/deck-docs"
+manual = "https://deckyard.github.io/deck-docs/"
+
+# The interpreter floor - a floor, not a caret: the oldest build that runs this
+# deck. Every .j file repeats it in its "# pragma-jennifer-version:" line, and
+# tools/check-headers.sh keeps the two copies honest. 0.29.0 for
+# archive.Entry.stored (the ODT mimetype member).
+[engines]
+jennifer = ">=0.29.0"
