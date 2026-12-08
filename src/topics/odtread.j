@@ -214,7 +214,7 @@ def struct OdtMediaScan {
  * @example
  *   def d as docs.Document init docs.readOdt(fs.readBytes("report.odt"));
  */
-export func readOdt(b as bytes) {
+export func readOdt(b as bytes) as Document {
     if (len($b) > 0 and ($b[0] == LT or $b[0] == 0xef)) {
         fail("a flat ODT (.fodt) is not supported, only the packaged .odt");
     }

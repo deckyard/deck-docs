@@ -82,7 +82,7 @@ def struct RtfContext {
  * @example
  *   fs.writeBytes("report.rtf", docs.writeRtf($d));
  */
-export func writeRtf(d as Document) {
+export func writeRtf(d as Document) as bytes {
     checkDocument($d);
     def ctx as RtfContext init rtfContext($d);
     def p as list of string init [

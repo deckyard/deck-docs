@@ -71,7 +71,7 @@ def struct DocxContext {
  * @example
  *   fs.writeBytes("report.docx", docs.writeDocx($d));
  */
-export func writeDocx(d as Document) {
+export func writeDocx(d as Document) as bytes {
     checkDocument($d);
     def names as list of string init [];
     def mediaIds as map of string to int init {};

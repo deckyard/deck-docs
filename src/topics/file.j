@@ -19,7 +19,7 @@ def const ODT_MEDIA_TYPE as string init "application/vnd.oasis.opendocument.text
  * @example
  *   docs.formatOf(fs.readBytes("letter.docx"));   # "docx"
  */
-export func formatOf(b as bytes) {
+export func formatOf(b as bytes) as string {
     if (binary.startsWith($b, encoding.encode("utf-8", '{\rtf'))) {
         return "rtf";
     }
@@ -90,7 +90,7 @@ func odfMimetype(b as bytes, e as ZipDirEntry) {
  * @example
  *   def d as docs.Document init docs.read(fs.readBytes("in.odt"));
  */
-export func read(b as bytes) {
+export func read(b as bytes) as Document {
     def fmt as string init formatOf($b);
     if ($fmt == "docx") {
         return readDocx($b);
@@ -111,7 +111,7 @@ export func read(b as bytes) {
  * @example
  *   fs.writeBytes("out.odt", docs.write($d, "odt"));
  */
-export func write(d as Document, format as string) {
+export func write(d as Document, format as string) as bytes {
     if ($format == "docx") {
         return writeDocx($d);
     }
@@ -133,7 +133,7 @@ export func write(d as Document, format as string) {
  * @example
  *   def d as docs.Document init docs.open("report.docx");
  */
-export func open(file as string) {
+export func open(file as string) as Document {
     return read(fs.readBytes($file));
 }
 
@@ -148,7 +148,7 @@ export func open(file as string) {
  * @example
  *   docs.save($d, "report.odt");
  */
-export func save(d as Document, file as string) {
+export func save(d as Document, file as string) as null {
     def ext as string init strings.lower(path.ext($file));
     if ($ext != ".docx" and $ext != ".odt" and $ext != ".rtf") {
         fail("cannot tell the format of " + quoted($file) +

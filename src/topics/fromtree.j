@@ -45,7 +45,7 @@ def struct TreeContext {
  * @example
  *   def d as docs.Document init docs.fromDoctree(markdown.parse("# Hi\n\nText.\n"));
  */
-export func fromDoctree(tree as doctree.Node) {
+export func fromDoctree(tree as doctree.Node) as Document {
     return fromDoctreeWith($tree, {});
 }
 
@@ -71,7 +71,7 @@ export func fromDoctree(tree as doctree.Node) {
  *   def tree as doctree.Node init markdown.parse(fs.readString("README.md"));
  *   def d as docs.Document init docs.fromDoctreeWith($tree, {"logo.png": fs.readBytes("logo.png")});
  */
-export func fromDoctreeWith(tree as doctree.Node, images as map of string to bytes) {
+export func fromDoctreeWith(tree as doctree.Node, images as map of string to bytes) as Document {
     def d as Document init newDocument();
     def names as map of string to string init {};
     for (def img in nodesOfKind($tree, "image")) {
@@ -161,7 +161,7 @@ func nodesOfKind(tree as doctree.Node, kind as string) {
  * @example
  *   fs.writeBytes("notes.docx", docs.writeDocx(docs.fromMarkdown("# Notes\n\n- one\n- two\n")));
  */
-export func fromMarkdown(md as string) {
+export func fromMarkdown(md as string) as Document {
     return fromDoctreeWith(markdown.parse($md), {});
 }
 
@@ -173,7 +173,7 @@ export func fromMarkdown(md as string) {
  * @return {Document} the document
  * @throws {Error} kind "docs" for an image whose URL `images` lacks
  */
-export func fromMarkdownWith(md as string, images as map of string to bytes) {
+export func fromMarkdownWith(md as string, images as map of string to bytes) as Document {
     return fromDoctreeWith(markdown.parse($md), $images);
 }
 

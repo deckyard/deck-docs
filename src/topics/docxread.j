@@ -269,7 +269,7 @@ def const DX_EMU_PER_PX as int init 9525;
  *   def d as docs.Document init docs.readDocx(fs.readBytes("report.docx"));
  *   io.printf("%s\n", docs.plainText($d));
  */
-export func readDocx(b as bytes) {
+export func readDocx(b as bytes) as Document {
     def d as Document init newDocument();
     try {
         $d = dxRead($b);

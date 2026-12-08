@@ -245,7 +245,7 @@ export def struct Document {
  *   def s as docs.RunStyle init docs.plain();
  *   $s.bold = true;
  */
-export func plain() {
+export func plain() as RunStyle {
     return RunStyle{
         bold: false,
         italic: false,
@@ -289,7 +289,7 @@ func inlineOf(kind as string) {
  * @example
  *   docs.text("Hello");
  */
-export func text(s as string) {
+export func text(s as string) as Inline {
     def i as Inline init inlineOf("text");
     $i.text = $s;
     return $i;
@@ -306,7 +306,7 @@ export func text(s as string) {
  *   $b.bold = true;
  *   docs.styled("important", $b);
  */
-export func styled(s as string, style as RunStyle) {
+export func styled(s as string, style as RunStyle) as Inline {
     def i as Inline init text($s);
     $i.style = $style;
     return $i;
@@ -318,7 +318,7 @@ export func styled(s as string, style as RunStyle) {
  * @param s {string} the text
  * @return {Inline} a bold `"text"` inline
  */
-export func bold(s as string) {
+export func bold(s as string) as Inline {
     def i as Inline init text($s);
     $i.style.bold = true;
     return $i;
@@ -330,7 +330,7 @@ export func bold(s as string) {
  * @param s {string} the text
  * @return {Inline} an italic `"text"` inline
  */
-export func italic(s as string) {
+export func italic(s as string) as Inline {
     def i as Inline init text($s);
     $i.style.italic = true;
     return $i;
@@ -345,7 +345,7 @@ export func italic(s as string) {
  * @example
  *   docs.link("Jennifer", "https://www.jennifer-lang.dev/");
  */
-export func link(s as string, target as string) {
+export func link(s as string, target as string) as Inline {
     def i as Inline init text($s);
     $i.link = $target;
     return $i;
@@ -356,7 +356,7 @@ export func link(s as string, target as string) {
  *
  * @return {Inline} a `"break"` inline
  */
-export func lineBreak() {
+export func lineBreak() as Inline {
     return inlineOf("break");
 }
 
@@ -365,7 +365,7 @@ export func lineBreak() {
  *
  * @return {Inline} a `"tab"` inline
  */
-export func tab() {
+export func tab() as Inline {
     return inlineOf("tab");
 }
 
@@ -376,7 +376,7 @@ export func tab() {
  * @param alt {string} its alternative text
  * @return {Inline} an `"image"` inline
  */
-export func image(media as string, alt as string) {
+export func image(media as string, alt as string) as Inline {
     def i as Inline init inlineOf("image");
     $i.media = $media;
     $i.text = $alt;
@@ -389,7 +389,7 @@ export func image(media as string, alt as string) {
  * @param note {int} the note's index into `Document.notes`, as `addNote` returns it
  * @return {Inline} a `"note"` inline
  */
-export func noteRef(note as int) {
+export func noteRef(note as int) as Inline {
     def i as Inline init inlineOf("note");
     $i.note = $note;
     return $i;
@@ -423,7 +423,7 @@ func blockOf(kind as string) {
  * @example
  *   docs.paragraph([docs.text("Hello, "), docs.bold("world")]);
  */
-export func paragraph(inlines as list of Inline) {
+export func paragraph(inlines as list of Inline) as Block {
     def b as Block init blockOf("paragraph");
     $b.inlines = $inlines;
     return $b;
@@ -437,7 +437,7 @@ export func paragraph(inlines as list of Inline) {
  * @return {Block} the paragraph
  * @throws {Error} kind "docs" for a role this deck does not know
  */
-export func styledParagraph(style as string, inlines as list of Inline) {
+export func styledParagraph(style as string, inlines as list of Inline) as Block {
     checkStyle($style);
     def b as Block init paragraph($inlines);
     $b.style = $style;
@@ -483,7 +483,7 @@ func checkStyle(style as string) {
  * @example
  *   docs.heading(1, [docs.text("Introduction")]);
  */
-export func heading(level as int, inlines as list of Inline) {
+export func heading(level as int, inlines as list of Inline) as Block {
     if ($level < 1 or $level > 6) {
         fail("heading level " + convert.toString($level) + " outside 1..6");
     }
@@ -502,7 +502,7 @@ export func heading(level as int, inlines as list of Inline) {
  * @return {Block} the item paragraph
  * @throws {Error} kind "docs" for a list below 1 or a level outside 0 to 8
  */
-export func listItem(listId as int, level as int, inlines as list of Inline) {
+export func listItem(listId as int, level as int, inlines as list of Inline) as Block {
     if ($listId < 1) {
         fail("list " + convert.toString($listId) + ": lists are numbered from 1");
     }
@@ -520,7 +520,7 @@ export func listItem(listId as int, level as int, inlines as list of Inline) {
  *
  * @return {Block} a `"pagebreak"` block
  */
-export func pageBreak() {
+export func pageBreak() as Block {
     return blockOf("pagebreak");
 }
 
@@ -530,7 +530,7 @@ export func pageBreak() {
  * @param blocks {list of Block} its content
  * @return {Cell} the cell
  */
-export func cell(blocks as list of Block) {
+export func cell(blocks as list of Block) as Cell {
     return Cell{blocks: $blocks, colspan: 1, rowspan: 1};
 }
 
@@ -542,7 +542,7 @@ export func cell(blocks as list of Block) {
  * @return {Block} a `"table"` block
  * @throws {Error} kind "docs" for a negative `headerRows` or more than there are rows
  */
-export func table(rows as list of Row, headerRows as int) {
+export func table(rows as list of Row, headerRows as int) as Block {
     if ($headerRows < 0 or $headerRows > len($rows)) {
         fail("headerRows " + convert.toString($headerRows) + " outside 0.." +
             convert.toString(len($rows)));
@@ -562,7 +562,7 @@ export func table(rows as list of Row, headerRows as int) {
  * @example
  *   docs.textTable([["Name", "Age"], ["Ada", "36"]], 1);
  */
-export func textTable(cells as list of list of string, headerRows as int) {
+export func textTable(cells as list of list of string, headerRows as int) as Block {
     def rows as list of Row init [];
     for (def r in $cells) {
         def cs as list of Cell init [];
@@ -579,7 +579,7 @@ export func textTable(cells as list of list of string, headerRows as int) {
  *
  * @return {Meta} every property `""`
  */
-export func emptyMeta() {
+export func emptyMeta() as Meta {
     return Meta{
         title: "",
         subject: "",
@@ -597,7 +597,7 @@ export func emptyMeta() {
  *
  * @return {Page} the page
  */
-export func a4() {
+export func a4() as Page {
     return Page{
         width: 11906,
         height: 16838,
@@ -613,7 +613,7 @@ export func a4() {
  *
  * @return {Page} the page
  */
-export func letter() {
+export func letter() as Page {
     return Page{
         width: 12240,
         height: 15840,
@@ -632,7 +632,7 @@ export func letter() {
  *   def d as docs.Document init docs.newDocument();
  *   $d.blocks[] = docs.heading(1, [docs.text("Report")]);
  */
-export func newDocument() {
+export func newDocument() as Document {
     return Document{
         blocks: [],
         lists: [],
@@ -651,7 +651,7 @@ export func newDocument() {
  *
  * @return {ListDef} the definition
  */
-export func bullets() {
+export func bullets() as ListDef {
     return ListDef{ordered: false, start: 1, format: "bullet"};
 }
 
@@ -663,7 +663,7 @@ export func bullets() {
  * @return {ListDef} the definition
  * @throws {Error} kind "docs" for an unknown format or a start below 1
  */
-export func numbering(format as string, start as int) {
+export func numbering(format as string, start as int) as ListDef {
     if ($format != "decimal" and $format != "lowerLetter" and $format != "upperLetter" and
         $format != "lowerRoman" and $format != "upperRoman") {
         fail("unknown number format " + quoted($format));
@@ -685,7 +685,7 @@ export func numbering(format as string, start as int) {
  *   $d = docs.addList($d, docs.bullets());
  *   $d.blocks[] = docs.listItem(len($d.lists), 0, [docs.text("first")]);
  */
-export func addList(d as Document, numbered as ListDef) {
+export func addList(d as Document, numbered as ListDef) as Document {
     def out as Document init $d;
     $out.lists[] = $numbered;
     return $out;
@@ -702,7 +702,7 @@ export func addList(d as Document, numbered as ListDef) {
  *   $d = docs.addNote($d, [docs.paragraph([docs.text("A source.")])]);
  *   $d.blocks[] = docs.paragraph([docs.text("Claim"), docs.noteRef($n)]);
  */
-export func addNote(d as Document, blocks as list of Block) {
+export func addNote(d as Document, blocks as list of Block) as Document {
     def out as Document init $d;
     $out.notes[] = Note{blocks: $blocks};
     return $out;
@@ -724,7 +724,12 @@ export func addNote(d as Document, blocks as list of Block) {
  *   $d = docs.addMedia($d, "logo.png", fs.readBytes("logo.png"), 0, 0);
  *   $d.blocks[] = docs.paragraph([docs.image("logo.png", "Logo")]);
  */
-export func addMedia(d as Document, name as string, data as bytes, width as int, height as int) {
+export func addMedia(
+    d as Document,
+    name as string,
+    data as bytes,
+    width as int,
+    height as int) as Document {
     for (def m in $d.media) {
         if ($m.name == $name) {
             fail("a picture named " + quoted($name) + " is already in the document");
@@ -792,7 +797,7 @@ func pictureInfo(data as bytes) {
  * @example
  *   io.printf("%s\n", docs.plainText($d));
  */
-export func plainText(d as Document) {
+export func plainText(d as Document) as string {
     def lines as list of string init blocksText($d.blocks, 0, []);
     return strings.join($lines, "\n");
 }

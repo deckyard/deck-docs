@@ -40,7 +40,7 @@ def struct TtListOut {
  * @example
  *   io.printf("%s\n", doctree.render("ansi", docs.toDoctree($d)));
  */
-export func toDoctree(d as Document) {
+export func toDoctree(d as Document) as doctree.Node {
     checkDocument($d);
     def urls as map of string to string init {};
     for (def m in $d.media) {
@@ -60,7 +60,7 @@ export func toDoctree(d as Document) {
  * @example
  *   fs.writeString("report.html", docs.toHtml(docs.readDocx(fs.readBytes("report.docx"))));
  */
-export func toHtml(d as Document) {
+export func toHtml(d as Document) as string {
     checkDocument($d);
     def urls as map of string to string init {};
     for (def i in 0..len($d.media)) {
@@ -128,7 +128,7 @@ func ttMediaIndex(piece as string, quote as int, count as int) {
  * @example
  *   fs.writeBytes("report.pdf", docs.toPdf($d));
  */
-export func toPdf(d as Document) {
+export func toPdf(d as Document) as bytes {
     checkDocument($d);
     def out as bytes init encoding.encode("utf-8", "");
     try {

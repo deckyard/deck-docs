@@ -75,7 +75,7 @@ func odtDialect() {
  * @example
  *   def out as bytes init docs.fillDocx(fs.readBytes("letter.docx"), {"name": "Ada", "date": "2026-12-03"});
  */
-export func fillDocx(b as bytes, values as map of string to string) {
+export func fillDocx(b as bytes, values as map of string to string) as bytes {
     return fillDocxWith($b, $values, {});
 }
 
@@ -97,7 +97,7 @@ export func fillDocx(b as bytes, values as map of string to string) {
 export func fillDocxWith(
     b as bytes,
     values as map of string to string,
-    rows as map of string to list of map of string to string) {
+    rows as map of string to list of map of string to string) as bytes {
     return fillPackage(
         $b,
         "DOCX",
@@ -117,7 +117,7 @@ export func fillDocxWith(
  * @return {bytes} the filled `.odt`
  * @throws {Error} kind "docs" for a placeholder without a value, or a file that is not an ODT
  */
-export func fillOdt(b as bytes, values as map of string to string) {
+export func fillOdt(b as bytes, values as map of string to string) as bytes {
     return fillOdtWith($b, $values, {});
 }
 
@@ -133,7 +133,7 @@ export func fillOdt(b as bytes, values as map of string to string) {
 export func fillOdtWith(
     b as bytes,
     values as map of string to string,
-    rows as map of string to list of map of string to string) {
+    rows as map of string to list of map of string to string) as bytes {
     return fillPackage($b, "ODT", "content.xml", ODT_TEMPLATE_PARTS, odtDialect(), $values, $rows);
 }
 
@@ -187,7 +187,7 @@ func fillPackage(
  * @example
  *   docs.placeholders(fs.readBytes("letter.docx"));   # ["name", "date"]
  */
-export func placeholders(b as bytes) {
+export func placeholders(b as bytes) as list of string {
     def fmt as string init formatOf($b);
     def dialect as Dialect init docxDialect();
     def pattern as string init DOCX_TEMPLATE_PARTS;

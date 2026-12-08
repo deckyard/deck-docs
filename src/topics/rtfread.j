@@ -553,7 +553,7 @@ def struct RtfPict {
  * @example
  *   def d as docs.Document init docs.readRtf(fs.readBytes("letter.rtf"));
  */
-export func readRtf(b as bytes) {
+export func readRtf(b as bytes) as Document {
     def d as Document init newDocument();
     try {
         $d = rtfDocument(rtfTokenize($b), $b);

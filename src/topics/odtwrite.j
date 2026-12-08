@@ -72,7 +72,7 @@ def struct OdtContext {
  * @example
  *   fs.writeBytes("report.odt", docs.writeOdt($d));
  */
-export func writeOdt(d as Document) {
+export func writeOdt(d as Document) as bytes {
     checkDocument($d);
     def sizes as map of string to list of int init {};
     def types as map of string to string init {};
