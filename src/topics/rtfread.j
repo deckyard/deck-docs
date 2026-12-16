@@ -1726,7 +1726,8 @@ func rtfCharsetCp(charset as int) {
  * @param raw {bytes} the text
  * @param cp {int} the code page
  * @return {string} the text, without the control characters a document cannot hold
- * @throws {Error} kind "docs" for a byte above 0x7F in an unsupported code page, or one the code page does not define
+ * @throws {Error} kind "docs" for a byte above 0x7F in an unsupported code page, or one the code
+ *   page does not define
  */
 func rtfDecode(raw as bytes, cp as int) {
     def codec as string init rtfCodec($cp);
@@ -1762,14 +1763,16 @@ func rtfBadByte(b as int, cp as int) {
         fail("text in code page " + convert.toString($cp) +
             ", which the RTF reader does not support");
     }
-    fail("byte " + convert.toString($b) + " has no character in code page " + convert.toString($cp));
+    fail("byte " + convert.toString($b) + " has no character in code " +
+        "page " + convert.toString($cp));
 }
 
 /**
  * Each byte's character in a code page, for `\'hh`.
  *
  * @param cp {int} the code page
- * @return {list of string} 256 entries, `""` for a byte with no character or a control character a document cannot hold
+ * @return {list of string} 256 entries, `""` for a byte with no character or a control character a
+ *   document cannot hold
  */
 func rtfCodeTable(cp as int) {
     def codec as string init rtfCodec($cp);
@@ -1877,7 +1880,8 @@ func rtfRangeText(tk as RtfTokens, src as bytes, from as int, upto as int, cp as
                     if ($high < 0) {
                         fail("an unpaired UTF-16 surrogate in a \\u escape");
                     }
-                    $p[] = convert.fromCodepoint(0x10000 + (($high - 0xD800) << 10) + ($u - 0xDC00));
+                    $p[] = convert.fromCodepoint(
+                        0x10000 + (($high - 0xD800) << 10) + ($u - 0xDC00));
                     $high = -1;
                 } else {
                     if ($high >= 0) {
@@ -2902,7 +2906,8 @@ func rtfAddText(
         failLimit("more than " + convert.toString(MAX_TEXT) + " characters of text");
     }
     if (len($flows[$f].pieces) > 0 and
-        ($flows[$f].pstyle != $style or $flows[$f].plink != $link or $flows[$f].pchange != $change)) {
+        ($flows[$f].pstyle != $style or $flows[$f].plink != $link or
+        $flows[$f].pchange != $change)) {
         $flows = rtfFlush($flows, $f);
     }
     if (len($flows[$f].pieces) == 0) {

@@ -12,10 +12,12 @@ func docxTemplate() {
     def w as string init "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"";
     def doc as string init "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document " + $w +
         "><w:body>" +
-        "<w:p><w:r><w:t xml:space=\"preserve\">Dear </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>\{\{na</w:t></w:r>" +
+        "<w:p><w:r><w:t xml:space=\"preserve\">Dear </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>" +
+        "\{\{na</w:t></w:r>" +
         "<w:r><w:t>me\}\}, &amp; \{\{ total \}\}</w:t></w:r></w:p>" +
         "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Item</w:t></w:r></w:p></w:tc></w:tr>" +
-        "<w:tr><w:tc><w:p><w:r><w:t>\{\{items.name\}\}</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>\{\{items.qty\}\}</w:t></w:r></w:p></w:tc></w:tr></w:tbl>" +
+        "<w:tr><w:tc><w:p><w:r><w:t>\{\{items.name\}\}</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r>" +
+        "<w:t>\{\{items.qty\}\}</w:t></w:r></w:p></w:tc></w:tr></w:tbl>" +
         "<w:p><w:r><w:t>\{\{notes\}\}</w:t></w:r></w:p></w:body></w:document>";
     return archive.pack(
         "zip",
@@ -82,7 +84,8 @@ func testFillDocxRefusesMissingValues() {
 }
 
 func testFillOdt() {
-    def content as string init "<office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" " +
+    def content as string init "<office:document-content " +
+        "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" " +
         "xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\"><office:body><office:text>" +
         "<text:h text:outline-level=\"1\">\{\{title\}\}</text:h>" +
         "<text:p>Hi <text:span>\{\{who</text:span>\}\}, see \{\{  note \}\}.</text:p>" +
@@ -127,9 +130,12 @@ func testFindPlaceholders() {
 }
 
 func testFillOdtWithRepeatsRows() {
-    def content as string init "<office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" " +
-        "xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\">" +
-        "<office:body><office:text><table:table><table:table-row><table:table-cell><text:p>\{\{r.v\}\}</text:p></table:table-cell></table:table-row></table:table>" +
+    def content as string init "<office:document-content " +
+        "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" " +
+        "xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" " +
+        "xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\">" +
+        "<office:body><office:text><table:table><table:table-row><table:table-cell><text:p>" +
+        "\{\{r.v\}\}</text:p></table:table-cell></table:table-row></table:table>" +
         "</office:text></office:body></office:document-content>";
     def odt as bytes init archive.pack(
         "zip",
@@ -183,9 +189,11 @@ func testTemplatesKeepCdataCommentsAndInstructions() {
 }
 
 func fillOdtApostrophe() {
-    def content as string init "<office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" " +
+    def content as string init "<office:document-content " +
+        "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" " +
         "xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\"><office:body><office:text>" +
-        "<text:p text:style-name=\"Author's\">\{\{x\}\}</text:p></office:text></office:body></office:document-content>";
+        "<text:p text:style-name=\"Author's\">\{\{x\}\}</text:p></office:text></office:body>" +
+        "</office:document-content>";
     def odt as bytes init archive.pack(
         "zip",
         [

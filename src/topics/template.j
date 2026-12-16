@@ -16,7 +16,8 @@
 def const PLACEHOLDER_NAME as string init "^[A-Za-z_][A-Za-z0-9_.-]*$";
 
 /** The DOCX parts placeholders are filled in. */
-def const DOCX_TEMPLATE_PARTS as string init "^word/(document|header[0-9]*|footer[0-9]*|footnotes|endnotes)\\.xml$";
+def const DOCX_TEMPLATE_PARTS as string init "^word/" +
+    "(document|header[0-9]*|footer[0-9]*|footnotes|endnotes)\\.xml$";
 
 /** The ODT parts placeholders are filled in. */
 def const ODT_TEMPLATE_PARTS as string init "^(content|styles)\\.xml$";
@@ -73,7 +74,8 @@ func odtDialect() {
  * @throws {Error} kind "docs" for a placeholder `values` lacks (all such names
  *   listed), or a file that is not a DOCX
  * @example
- *   def out as bytes init docs.fillDocx(fs.readBytes("letter.docx"), {"name": "Ada", "date": "2026-12-03"});
+ *   def out as bytes init docs.fillDocx(fs.readBytes("letter.docx"),
+ *       {"name": "Ada", "date": "2026-12-03"});
  */
 export func fillDocx(b as bytes, values as map of string to string) as bytes {
     return fillDocxWith($b, $values, {});
@@ -91,7 +93,8 @@ export func fillDocx(b as bytes, values as map of string to string) as bytes {
  * @return {bytes} the filled `.docx`
  * @throws {Error} kind "docs" for a placeholder without a value, or a file that is not a DOCX
  * @example
- *   def items as list of map of string to string init [{"name": "Pen", "qty": "2"}, {"name": "Ink", "qty": "1"}];
+ *   def items as list of map of string to string init [{"name": "Pen", "qty": "2"},
+ *       {"name": "Ink", "qty": "1"}];
  *   def out as bytes init docs.fillDocxWith($tpl, {"customer": "Ada"}, {"items": $items});
  */
 export func fillDocxWith(

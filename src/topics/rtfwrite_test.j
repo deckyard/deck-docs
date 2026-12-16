@@ -207,7 +207,8 @@ func testRtfWritePictures() {
     def out as string init rtfWritten($d);
     testing.assertContains(
         $out,
-        '{\pict\pngblip\picw2\pich1\picwgoal300\pichgoal150{\*\picprop{\sp{\sn wzDescription}{\sv A dot}}}');
+        '{\pict\pngblip\picw2\pich1\picwgoal300\pichgoal150{\*\picprop{\sp{\sn ' +
+            'wzDescription}{\sv A dot}}}');
     testing.assertContains($out, encoding.toText("hex", rtfTestPicture("png"))[..32]);
 }
 

@@ -95,16 +95,21 @@ func testWriteOdtParagraphsAndRuns() {
         $body,
         '<text:h text:style-name="Heading_20_2" text:outline-level="2">H</text:h>' +
             '<text:p text:style-name="P1">a<text:span text:style-name="T1">B</text:span>' +
-            '<text:span text:style-name="T2">C</text:span><text:span text:style-name="T1">D</text:span>' +
-            '<text:a xlink:type="simple" xlink:href="https://x.org/?a=1&amp;b=2" text:style-name="Internet_20_link">LM</text:a>' +
+            '<text:span text:style-name="T2">C</text:span><text:span text:style-name="T1">' +
+            'D</text:span>' +
+            '<text:a xlink:type="simple" xlink:href="https://x.org/?a=1&amp;b=2" ' +
+            'text:style-name="Internet_20_link">LM</text:a>' +
             '<text:tab/><text:line-break/></text:p>');
     def content as string init owtParts(owtDoc([$p]))["content.xml"];
     testing.assertTrue(strings.contains(
         $content,
-        '<style:style style:name="P1" style:family="paragraph" style:parent-style-name="Text_20_body"><style:paragraph-properties fo:text-align="center"/></style:style>'));
+        '<style:style style:name="P1" style:family="paragraph" ' +
+            'style:parent-style-name="Text_20_body">' +
+            '<style:paragraph-properties fo:text-align="center"/></style:style>'));
     testing.assertTrue(strings.contains(
         $content,
-        '<style:style style:name="T2" style:family="text"><style:text-properties style:font-name="Liberation Mono"/></style:style>'));
+        '<style:style style:name="T2" style:family="text">' +
+            '<style:text-properties style:font-name="Liberation Mono"/></style:style>'));
 }
 
 func testWriteOdtTextPropertiesCoverTheRunStyle() {
@@ -147,7 +152,8 @@ func testWriteOdtKeepsSpacesWithTextS() {
     testing.assertEqual(odtTextRun("x<y"), "x&lt;y");
     testing.assertEqual(
         owtBody(owtDoc([paragraph([text(" a\tb\r\nc ")])])),
-        '<text:p text:style-name="Text_20_body"><text:s/>a<text:tab/>b<text:line-break/>c </text:p>');
+        '<text:p text:style-name="Text_20_body"><text:s/>a<text:tab/>b<text:line-break/>' +
+            'c </text:p>');
 }
 
 func testWriteOdtNestsListsByLevel() {
@@ -168,7 +174,8 @@ func testWriteOdtNestsListsByLevel() {
         '<text:list text:style-name="L1" xml:id="list1">' + $item + 'a</text:p>' +
             '<text:list><text:list-item><text:list>' + $item +
             'b</text:p></text:list-item></text:list></text:list-item>' +
-            '<text:list-item><text:p text:style-name="Text_20_body">c</text:p></text:list-item></text:list></text:list-item></text:list>' +
+            '<text:list-item><text:p text:style-name="Text_20_body">c</text:p></text:list-item>' +
+            '</text:list></text:list-item></text:list>' +
             '<text:list text:style-name="L2" xml:id="list2">' + $item +
             'd</text:p></text:list-item></text:list>' +
             '<text:p text:style-name="Text_20_body">p</text:p>' +
@@ -177,7 +184,8 @@ func testWriteOdtNestsListsByLevel() {
     def styles as string init owtParts($d)["content.xml"];
     testing.assertTrue(strings.contains(
         $styles,
-        '<text:list-level-style-number text:level="1" style:num-suffix="." style:num-format="i" text:start-value="3">'));
+        '<text:list-level-style-number text:level="1" style:num-suffix="." style:num-format="i" ' +
+            'text:start-value="3">'));
     testing.assertTrue(strings.contains(
         $styles,
         '<text:list-level-style-number text:level="2" style:num-suffix="." style:num-format="i">'));
@@ -194,20 +202,25 @@ func testWriteOdtTablesWithCoveredCells() {
     def cellOf as string init '<table:table-cell table:style-name="TC" office:value-type="string"';
     testing.assertEqual(
         $body,
-        '<table:table table:name="Table1" table:style-name="TB"><table:table-column table:number-columns-repeated="3"/>' +
+        '<table:table table:name="Table1" table:style-name="TB">' +
+            '<table:table-column table:number-columns-repeated="3"/>' +
             '<table:table-header-rows><table:table-row>' + $cellOf +
             '><text:p text:style-name="Table_20_Heading">A</text:p></table:table-cell>' +
             $cellOf + '><text:p text:style-name="Table_20_Heading">B</text:p></table:table-cell>' +
             $cellOf +
-            '><text:p text:style-name="Table_20_Heading">C</text:p></table:table-cell></table:table-row></table:table-header-rows>' +
+            '><text:p text:style-name="Table_20_Heading">C</text:p></table:table-cell>' +
+            '</table:table-row></table:table-header-rows>' +
             '<table:table-row>' + $cellOf +
-            ' table:number-columns-spanned="2"><text:p text:style-name="Table_20_Contents">wide</text:p></table:table-cell>' +
+            ' table:number-columns-spanned="2"><text:p text:style-name="Table_20_Contents">' +
+            'wide</text:p></table:table-cell>' +
             '<table:covered-table-cell/>' + $cellOf +
-            ' table:number-rows-spanned="2"><text:p text:style-name="Table_20_Contents">tall</text:p></table:table-cell></table:table-row>' +
+            ' table:number-rows-spanned="2"><text:p text:style-name="Table_20_Contents">' +
+            'tall</text:p></table:table-cell></table:table-row>' +
             '<table:table-row>' + $cellOf +
             '><text:p text:style-name="Table_20_Contents">x</text:p></table:table-cell>' +
             $cellOf +
-            '><text:p text:style-name="Table_20_Contents">y</text:p></table:table-cell><table:covered-table-cell/></table:table-row></table:table>');
+            '><text:p text:style-name="Table_20_Contents">y</text:p></table:table-cell>' +
+            '<table:covered-table-cell/></table:table-row></table:table>');
     def two as string init owtBody(owtDoc([textTable([["1"]], 0), textTable([["2"]], 0)]));
     testing.assertTrue(strings.contains($two, 'table:name="Table2"'));
 }
@@ -226,17 +239,24 @@ func testWriteOdtNotesPicturesAndBreaks() {
     def body as string init owtBody($d);
     testing.assertTrue(strings.contains(
         $body,
-        '<text:note text:id="ftn1" text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body><text:p text:style-name="Footnote"/></text:note-body></text:note>' +
-            '<text:note text:id="ftn2" text:note-class="footnote"><text:note-citation>2</text:note-citation><text:note-body><text:p text:style-name="Footnote">first</text:p></text:note-body></text:note>'));
+        '<text:note text:id="ftn1" text:note-class="footnote"><text:note-citation>' +
+            '1</text:note-citation><text:note-body><text:p text:style-name="Footnote"/>' +
+            '</text:note-body></text:note>' +
+            '<text:note text:id="ftn2" text:note-class="footnote"><text:note-citation>' +
+            '2</text:note-citation><text:note-body><text:p text:style-name="Footnote">' +
+            'first</text:p></text:note-body></text:note>'));
     testing.assertTrue(strings.contains($body, '<text:p text:style-name="PB"/>'));
     testing.assertTrue(strings.contains(
         $body,
-        '<draw:a xlink:type="simple" xlink:href="https://x.org/"><draw:frame draw:style-name="fr1" draw:name="Image1" text:anchor-type="as-char" svg:width="2.54cm" svg:height="1.27cm"'));
+        '<draw:a xlink:type="simple" xlink:href="https://x.org/">' +
+            '<draw:frame draw:style-name="fr1" draw:name="Image1" text:anchor-type="as-char" ' +
+            'svg:width="2.54cm" svg:height="1.27cm"'));
     testing.assertTrue(strings.contains($body, '<svg:desc>Alt &amp; text</svg:desc>'));
     def parts as map of string to string init owtParts($d);
     testing.assertTrue(strings.contains(
         $parts["META-INF/manifest.xml"],
-        '<manifest:file-entry manifest:full-path="Pictures/p.png" manifest:media-type="image/png"/>'));
+        '<manifest:file-entry manifest:full-path="Pictures/p.png" ' +
+            'manifest:media-type="image/png"/>'));
     testing.assertTrue(maps.has($parts, "Pictures/p.png"));
 }
 
@@ -252,11 +272,14 @@ func testWriteOdtStylesPageAndMeta() {
     def styles as string init $parts["styles.xml"];
     testing.assertTrue(strings.contains(
         $styles,
-        '<style:page-layout-properties fo:page-width="21.59cm" fo:page-height="27.94cm" style:print-orientation="portrait" fo:margin-top="2.54cm"'));
+        '<style:page-layout-properties fo:page-width="21.59cm" fo:page-height="27.94cm" ' +
+            'style:print-orientation="portrait" fo:margin-top="2.54cm"'));
     testing.assertTrue(strings.contains(
         $styles,
-        '<style:master-page style:name="Standard" style:page-layout-name="pm1"><style:header><text:p text:style-name="Header">Top</text:p></style:header>' +
-            '<style:footer><text:p text:style-name="Footer">Bottom</text:p></style:footer></style:master-page>'));
+        '<style:master-page style:name="Standard" style:page-layout-name="pm1"><style:header>' +
+            '<text:p text:style-name="Header">Top</text:p></style:header>' +
+            '<style:footer><text:p text:style-name="Footer">Bottom</text:p></style:footer>' +
+            '</style:master-page>'));
     def meta as string init $parts["meta.xml"];
     testing.assertTrue(strings.contains($meta, "<dc:title>T &amp; U</dc:title>"));
     testing.assertTrue(strings.contains(

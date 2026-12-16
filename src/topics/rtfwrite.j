@@ -447,7 +447,8 @@ func rtfInfo(m as Meta) {
  */
 func rtfTime(iso as string) {
     def m as regex.Match init regex.find(
-        '^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$',
+        '^(\d{4})-(\d{2})-(\d{2})(?:[T ' +
+            '](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$',
         $iso);
     def words as list of string init ['\yr', '\mo', '\dy', '\hr', '\min', '\sec'];
     def out as string init "";
@@ -843,7 +844,8 @@ func rtfTable(b as Block, ctx as RtfContext, itap as int, width as int, inNote a
                 $d = $d + '\clvmrg';
             }
             $defs[] = $d +
-                '\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx' +
+                '\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs' +
+                '\brdrw10\cellx' +
                 convert.toString(($si + 1) * $colWidth);
             if ($slot[0] < 0) {
                 $contents[] = '\pard\plain' + rtfTableWords($itap) + " " + $end + "\n";

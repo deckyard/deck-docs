@@ -10,40 +10,67 @@
 # XML, as Word and LibreOffice write it, not with writeDocx.
 
 /** The namespace declarations of a fixture part. */
-def const DXT_NS as string init ' xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"';
+def const DXT_NS as string init ' ' +
+    'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
+    'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ' +
+    'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
+    'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" ' +
+    'xmlns:v="urn:schemas-microsoft-com:vml" ' +
+    'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"';
 
 /** The relationship type prefix. */
-def const DXT_REL as string init "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
+def const DXT_REL as string init "http://schemas.openxmlformats.org/officeDocument/2006/" +
+    "relationships/";
 
 /** A 4 x 2 red PNG. */
-def const DXT_PNG as string init "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAJ0lEQVR4nAAaAOX/BP8AAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAADABmDAQb3VSgNAAAAAElFTkSuQmCC";
+def const DXT_PNG as string init "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAJ0lEQVR4" +
+    "nAAaAOX/BP8AAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAADABmDAQb3VSgNAAAAAElFTkSuQmCC";
 
 /** A styles part with localized ids, a basedOn chain and character styles. */
-def const DXT_STYLES as string init '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
-    '<w:style w:type="paragraph" w:default="1" w:styleId="Standard"><w:name w:val="Normal"/></w:style>' +
-    '<w:style w:type="paragraph" w:styleId="berschrift1"><w:name w:val="heading 1"/><w:basedOn w:val="Standard"/></w:style>' +
-    '<w:style w:type="paragraph" w:styleId="berschrift2"><w:name w:val="Heading 2"/><w:basedOn w:val="Standard"/></w:style>' +
-    '<w:style w:type="paragraph" w:styleId="MyHead"><w:name w:val="My Head"/><w:basedOn w:val="berschrift2"/></w:style>' +
-    '<w:style w:type="paragraph" w:styleId="Fancy"><w:name w:val="Fancy"/><w:pPr><w:outlineLvl w:val="2"/></w:pPr></w:style>' +
+def const DXT_STYLES as string init '<w:styles ' +
+    'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+    '<w:style w:type="paragraph" w:default="1" w:styleId="Standard"><w:name w:val="Normal"/>' +
+    '</w:style>' +
+    '<w:style w:type="paragraph" w:styleId="berschrift1"><w:name w:val="heading 1"/>' +
+    '<w:basedOn w:val="Standard"/></w:style>' +
+    '<w:style w:type="paragraph" w:styleId="berschrift2"><w:name w:val="Heading 2"/>' +
+    '<w:basedOn w:val="Standard"/></w:style>' +
+    '<w:style w:type="paragraph" w:styleId="MyHead"><w:name w:val="My Head"/>' +
+    '<w:basedOn w:val="berschrift2"/></w:style>' +
+    '<w:style w:type="paragraph" w:styleId="Fancy"><w:name w:val="Fancy"/><w:pPr>' +
+    '<w:outlineLvl w:val="2"/></w:pPr></w:style>' +
     '<w:style w:type="paragraph" w:styleId="Titel"><w:name w:val="Title"/></w:style>' +
-    '<w:style w:type="paragraph" w:styleId="IntensivesZitat"><w:name w:val="Intense Quote"/></w:style>' +
+    '<w:style w:type="paragraph" w:styleId="IntensivesZitat"><w:name w:val="Intense Quote"/>' +
+    '</w:style>' +
     '<w:style w:type="paragraph" w:styleId="Beschriftung"><w:name w:val="caption"/></w:style>' +
-    '<w:style w:type="paragraph" w:styleId="CodeBlock"><w:name w:val="Code Block"/><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/></w:rPr></w:style>' +
+    '<w:style w:type="paragraph" w:styleId="CodeBlock"><w:name w:val="Code Block"/><w:rPr>' +
+    '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/></w:rPr></w:style>' +
     '<w:style w:type="paragraph" w:styleId="HR"><w:name w:val="Horizontal Rule"/></w:style>' +
-    '<w:style w:type="paragraph" w:styleId="ListBullet"><w:name w:val="List Bullet"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style>' +
-    '<w:style w:type="character" w:styleId="VerbatimChar"><w:name w:val="Verbatim Char"/><w:rPr><w:rFonts w:ascii="Courier New"/><w:sz w:val="20"/></w:rPr></w:style>' +
-    '<w:style w:type="character" w:styleId="Fett"><w:name w:val="Strong"/><w:rPr><w:b/></w:rPr></w:style>' +
-    '<w:style w:type="character" w:styleId="Link"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style>' +
+    '<w:style w:type="paragraph" w:styleId="ListBullet"><w:name w:val="List Bullet"/><w:pPr>' +
+    '<w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style>' +
+    '<w:style w:type="character" w:styleId="VerbatimChar"><w:name w:val="Verbatim Char"/><w:rPr>' +
+    '<w:rFonts w:ascii="Courier New"/><w:sz w:val="20"/></w:rPr></w:style>' +
+    '<w:style w:type="character" w:styleId="Fett"><w:name w:val="Strong"/><w:rPr><w:b/></w:rPr>' +
+    '</w:style>' +
+    '<w:style w:type="character" w:styleId="Link"><w:name w:val="Hyperlink"/><w:rPr>' +
+    '<w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style>' +
     '</w:styles>';
 
 /** A numbering part: numId 1 bullets, 2 decimal, 3 decimal restarted at 4, 4 lower roman. */
-def const DXT_NUMBERING as string init '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
-    '<w:abstractNum w:abstractNumId="10"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/></w:lvl></w:abstractNum>' +
-    '<w:abstractNum w:abstractNumId="11"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/></w:lvl><w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="lowerLetter"/></w:lvl></w:abstractNum>' +
-    '<w:abstractNum w:abstractNumId="12"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="lowerRoman"/></w:lvl></w:abstractNum>' +
+def const DXT_NUMBERING as string init '<w:numbering ' +
+    'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+    '<w:abstractNum w:abstractNumId="10"><w:lvl w:ilvl="0"><w:start w:val="1"/>' +
+    '<w:numFmt w:val="bullet"/></w:lvl></w:abstractNum>' +
+    '<w:abstractNum w:abstractNumId="11"><w:lvl w:ilvl="0"><w:start w:val="1"/>' +
+    '<w:numFmt w:val="decimal"/></w:lvl><w:lvl w:ilvl="1"><w:start w:val="1"/>' +
+    '<w:numFmt w:val="lowerLetter"/></w:lvl></w:abstractNum>' +
+    '<w:abstractNum w:abstractNumId="12"><w:lvl w:ilvl="0"><w:start w:val="1"/>' +
+    '<w:numFmt w:val="lowerRoman"/></w:lvl></w:abstractNum>' +
     '<w:num w:numId="1"><w:abstractNumId w:val="10"/></w:num>' +
     '<w:num w:numId="2"><w:abstractNumId w:val="11"/></w:num>' +
-    '<w:num w:numId="3"><w:abstractNumId w:val="11"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="4"/></w:lvlOverride></w:num>' +
+    '<w:num w:numId="3"><w:abstractNumId w:val="11"/><w:lvlOverride w:ilvl="0">' +
+    '<w:startOverride w:val="4"/></w:lvlOverride></w:num>' +
     '<w:num w:numId="4"><w:abstractNumId w:val="12"/></w:num>' +
     '</w:numbering>';
 
@@ -75,11 +102,18 @@ func dxtPack(texts as map of string to string, bins as map of string to bytes) {
  */
 func dxtParts(body as string, rels as string) {
     return {
-        "[Content_Types].xml": '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>',
-        "_rels/.rels": '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
-        "word/document.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document" +
+        "[Content_Types].xml": '<?xml version="1.0" encoding="UTF-8"?>' +
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+            '<Default Extension="xml" ContentType="application/xml"/></Types>',
+        "_rels/.rels": '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/' +
+            'relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/' +
+            'officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+            '</Relationships>',
+        "word/document.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
+            "<w:document" +
             DXT_NS + "><w:body>" + $body + "</w:body></w:document>",
-        "word/_rels/document.xml.rels": "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+        "word/_rels/document.xml.rels": "<Relationships " +
+            "xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
             $rels + "</Relationships>"
     };
 }
@@ -150,7 +184,8 @@ func testReadDocxRunFormatting() {
         dxtR("<w:b/><w:i/>", "bi") + dxtR("<w:b w:val=\"0\"/><w:u w:val=\"double\"/>", "u") +
             dxtR("<w:dstrike/><w:vertAlign w:val=\"superscript\"/>", "sup") +
             dxtR(
-            "<w:color w:val=\"c00000\"/><w:sz w:val=\"28\"/><w:highlight w:val=\"yellow\"/><w:rFonts w:ascii=\"Arial\"/>",
+            "<w:color w:val=\"c00000\"/><w:sz w:val=\"28\"/><w:highlight w:val=\"yellow\"/>" +
+                "<w:rFonts w:ascii=\"Arial\"/>",
             "x") +
             dxtR("<w:u w:val=\"none\"/><w:color w:val=\"auto\"/>", " plain ") + dxtR("", "text")));
     def inl as list of Inline init $d.blocks[0].inlines;
@@ -202,7 +237,8 @@ func testReadDocxCharacterStyles() {
         dxtR("<w:rStyle w:val=\"VerbatimChar\"/>", "code") +
             dxtR("<w:rStyle w:val=\"Fett\"/>", "strong") +
             dxtR("<w:rStyle w:val=\"Fett\"/><w:b w:val=\"false\"/>", "off") +
-            "<w:hyperlink w:anchor=\"top\"><w:r><w:rPr><w:rStyle w:val=\"Link\"/></w:rPr><w:t>up</w:t></w:r></w:hyperlink>"));
+            "<w:hyperlink w:anchor=\"top\"><w:r><w:rPr><w:rStyle w:val=\"Link\"/></w:rPr><w:t>" +
+            "up</w:t></w:r></w:hyperlink>"));
     def inl as list of Inline init $d.blocks[0].inlines;
     def code as RunStyle init plain();
     $code.code = true;
@@ -252,12 +288,18 @@ func testReadDocxHyperlinks() {
     def body as string init dxtP(
         "",
         "<w:hyperlink r:id=\"rIdL\"><w:r><w:t>site</w:t></w:r></w:hyperlink>" +
-            "<w:hyperlink r:id=\"rIdL\" w:anchor=\"part\"><w:r><w:t>deep</w:t></w:r></w:hyperlink>" +
-            "<w:fldSimple w:instr=\" HYPERLINK &quot;https://b.example/&quot; \"><w:r><w:t>simple</w:t></w:r></w:fldSimple>" +
-            "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText xml:space=\"preserve\"> HYPERLINK \\l \"sec\" </w:instrText></w:r>" +
-            "<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r><w:t>complex</w:t></w:r><w:r><w:fldChar w:fldCharType=\"end\"/></w:r>" +
-            "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText>PAGE</w:instrText></w:r>" +
-            "<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r><w:t>7</w:t></w:r><w:r><w:fldChar w:fldCharType=\"end\"/></w:r>");
+            "<w:hyperlink r:id=\"rIdL\" w:anchor=\"part\"><w:r><w:t>deep</w:t></w:r>" +
+            "</w:hyperlink>" +
+            "<w:fldSimple w:instr=\" HYPERLINK &quot;https://b.example/&quot; \"><w:r><w:t>" +
+            "simple</w:t></w:r></w:fldSimple>" +
+            "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r>" +
+            "<w:instrText xml:space=\"preserve\"> HYPERLINK \\l \"sec\" </w:instrText></w:r>" +
+            "<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r><w:t>complex</w:t></w:r><w:r>" +
+            "<w:fldChar w:fldCharType=\"end\"/></w:r>" +
+            "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText>PAGE</w:instrText>" +
+            "</w:r>" +
+            "<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r><w:t>7</w:t></w:r><w:r>" +
+            "<w:fldChar w:fldCharType=\"end\"/></w:r>");
     def rels as string init dxtStyleRels() +
         "<Relationship Id=\"rIdL\" Type=\"" + DXT_REL +
         "hyperlink\" Target=\"https://a.example/x?y=1&amp;z=2\" TargetMode=\"External\"/>";
@@ -308,14 +350,19 @@ func testReadDocxLists() {
 }
 
 func testReadDocxTableSpansAndHeader() {
-    def body as string init "<w:tbl><w:tblPr/><w:tblGrid><w:gridCol/><w:gridCol/><w:gridCol/></w:tblGrid>" +
-        "<w:tr><w:trPr><w:tblHeader/></w:trPr><w:tc><w:tcPr><w:gridSpan w:val=\"2\"/></w:tcPr><w:p><w:r><w:t>AB</w:t></w:r></w:p></w:tc>" +
+    def body as string init "<w:tbl><w:tblPr/><w:tblGrid><w:gridCol/><w:gridCol/><w:gridCol/>" +
+        "</w:tblGrid>" +
+        "<w:tr><w:trPr><w:tblHeader/></w:trPr><w:tc><w:tcPr><w:gridSpan w:val=\"2\"/></w:tcPr>" +
+        "<w:p><w:r><w:t>AB</w:t></w:r></w:p></w:tc>" +
         "<w:tc><w:p><w:r><w:t>C</w:t></w:r></w:p></w:tc></w:tr>" +
-        "<w:tr><w:tc><w:tcPr><w:vMerge w:val=\"restart\"/></w:tcPr><w:p><w:r><w:t>tall</w:t></w:r></w:p></w:tc>" +
-        "<w:tc><w:p><w:r><w:t>b</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>c</w:t></w:r></w:p></w:tc></w:tr>" +
+        "<w:tr><w:tc><w:tcPr><w:vMerge w:val=\"restart\"/></w:tcPr><w:p><w:r><w:t>tall</w:t>" +
+        "</w:r></w:p></w:tc>" +
+        "<w:tc><w:p><w:r><w:t>b</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>c</w:t></w:r></w:p>" +
+        "</w:tc></w:tr>" +
         "<w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc>" +
         "<w:tc><w:p><w:r><w:t>b2</w:t></w:r></w:p></w:tc>" +
-        "<w:tc><w:tbl><w:tr><w:tc><w:p><w:r><w:t>inner</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/></w:tc></w:tr></w:tbl>";
+        "<w:tc><w:tbl><w:tr><w:tc><w:p><w:r><w:t>inner</w:t></w:r></w:p></w:tc></w:tr></w:tbl>" +
+        "<w:p/></w:tc></w:tr></w:tbl>";
     def d as Document init dxtRead($body);
     def t as Block init $d.blocks[0];
     testing.assertEqual($t.kind, "table");
@@ -334,7 +381,8 @@ func testReadDocxFootnotesEndnotesAndComments() {
     def body as string init dxtP(
         "",
         dxtR("", "Claim") +
-            "<w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/></w:rPr><w:footnoteReference w:id=\"1\"/></w:r>" +
+            "<w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/></w:rPr>" +
+            "<w:footnoteReference w:id=\"1\"/></w:r>" +
             "<w:r><w:endnoteReference w:id=\"2\"/></w:r><w:commentRangeStart w:id=\"0\"/>" +
             dxtR("", " more") +
             "<w:commentRangeEnd w:id=\"0\"/><w:r><w:commentReference w:id=\"0\"/></w:r>");
@@ -343,15 +391,20 @@ func testReadDocxFootnotesEndnotesAndComments() {
         dxtRel("rC", "comments", "comments.xml");
     def parts as map of string to string init dxtParts($body, $rels);
     $parts["word/footnotes.xml"] = "<w:footnotes" + DXT_NS + ">" +
-        "<w:footnote w:type=\"separator\" w:id=\"-1\"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>" +
-        "<w:footnote w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>" +
-        "<w:footnote w:id=\"1\"><w:p><w:r><w:footnoteRef/></w:r><w:r><w:t xml:space=\"preserve\"> A source.</w:t></w:r></w:p></w:footnote></w:footnotes>";
+        "<w:footnote w:type=\"separator\" w:id=\"-1\"><w:p><w:r><w:separator/></w:r></w:p>" +
+        "</w:footnote>" +
+        "<w:footnote w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:r>" +
+        "<w:continuationSeparator/></w:r></w:p></w:footnote>" +
+        "<w:footnote w:id=\"1\"><w:p><w:r><w:footnoteRef/></w:r><w:r><w:t xml:space=\"preserve\">" +
+        " A source.</w:t></w:r></w:p></w:footnote></w:footnotes>";
     $parts["word/endnotes.xml"] = "<w:endnotes" + DXT_NS +
         "><w:endnote w:type=\"separator\" w:id=\"0\"><w:p/></w:endnote>" +
-        "<w:endnote w:id=\"2\"><w:p><w:r><w:endnoteRef/></w:r><w:r><w:t>End.</w:t></w:r></w:p></w:endnote></w:endnotes>";
+        "<w:endnote w:id=\"2\"><w:p><w:r><w:endnoteRef/></w:r><w:r><w:t>End.</w:t></w:r></w:p>" +
+        "</w:endnote></w:endnotes>";
     $parts["word/comments.xml"] = "<w:comments" + DXT_NS +
         "><w:comment w:id=\"0\" w:author=\"Ada\" w:date=\"2026-01-02T03:04:05Z\">" +
-        "<w:p><w:r><w:annotationRef/></w:r><w:r><w:t>Check</w:t></w:r></w:p><w:p><w:r><w:t>this.</w:t></w:r></w:p></w:comment></w:comments>";
+        "<w:p><w:r><w:annotationRef/></w:r><w:r><w:t>Check</w:t></w:r></w:p><w:p><w:r><w:t>" +
+        "this.</w:t></w:r></w:p></w:comment></w:comments>";
     def d as Document init readDocx(dxtPack($parts, {}));
     testing.assertEqual(len($d.notes), 2);
     testing.assertEqual($d.notes[0].blocks[0].inlines, [text("A source.")]);
@@ -387,11 +440,20 @@ func testReadDocxTrackedChangesAndWrappers() {
 }
 
 func testReadDocxPictures() {
-    def drawing as string init "<w:r><w:drawing><wp:inline><wp:extent cx=\"381000\" cy=\"190500\"/><wp:docPr id=\"1\" name=\"P\" descr=\"A red box\"/>" +
-        "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic><pic:blipFill>" +
-        "<a:blip r:embed=\"rImg\"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>";
-    def vml as string init "<w:r><w:pict><v:shape><v:imagedata r:id=\"rImg2\" o:title=\"old\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"/></v:shape></w:pict></w:r>";
-    def emf as string init "<w:r><w:drawing><wp:anchor><wp:extent cx=\"9525\" cy=\"9525\"/><wp:docPr id=\"2\" name=\"E\"/><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed=\"rEmf\"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>";
+    def drawing as string init "<w:r><w:drawing><wp:inline>" +
+        "<wp:extent cx=\"381000\" cy=\"190500\"/><wp:docPr id=\"1\" name=\"P\" descr=\"A red " +
+        "box\"/>" +
+        "<a:graphic>" +
+        "<a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">" +
+        "<pic:pic><pic:blipFill>" +
+        "<a:blip r:embed=\"rImg\"/></pic:blipFill></pic:pic></a:graphicData></a:graphic>" +
+        "</wp:inline></w:drawing></w:r>";
+    def vml as string init "<w:r><w:pict><v:shape><v:imagedata r:id=\"rImg2\" o:title=\"old\" " +
+        "xmlns:o=\"urn:schemas-microsoft-com:office:office\"/></v:shape></w:pict></w:r>";
+    def emf as string init "<w:r><w:drawing><wp:anchor><wp:extent cx=\"9525\" cy=\"9525\"/>" +
+        "<wp:docPr id=\"2\" name=\"E\"/><a:graphic><a:graphicData><pic:pic><pic:blipFill>" +
+        "<a:blip r:embed=\"rEmf\"/></pic:blipFill></pic:pic></a:graphicData></a:graphic>" +
+        "</wp:anchor></w:drawing></w:r>";
     def body as string init dxtP("", $drawing + $vml + $emf + $drawing);
     def rels as string init dxtRel("rImg", "image", "media/image1.png") +
         dxtRel("rImg2", "image", "/word/other/image1.png") +
@@ -423,24 +485,38 @@ func testReadDocxPictures() {
 func testReadDocxSectionHeaderFooterAndProperties() {
     def body as string init dxtP("", dxtR("", "Body")) +
         "<w:sectPr><w:headerReference w:type=\"first\" r:id=\"rH0\"/>" +
-        "<w:headerReference w:type=\"default\" r:id=\"rH\"/><w:footerReference w:type=\"default\" r:id=\"rFt\"/>" +
-        "<w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1080\" w:bottom=\"1440\" w:left=\"1080\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/></w:sectPr>";
+        "<w:headerReference w:type=\"default\" r:id=\"rH\"/>" +
+        "<w:footerReference w:type=\"default\" r:id=\"rFt\"/>" +
+        "<w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1080\" " +
+        "w:bottom=\"1440\" w:left=\"1080\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/>" +
+        "</w:sectPr>";
     def rels as string init dxtRel("rH0", "header", "header2.xml") +
         dxtRel("rH", "header", "header1.xml") +
         dxtRel("rFt", "footer", "footer1.xml");
     def parts as map of string to string init dxtParts($body, $rels);
-    $parts["_rels/.rels"] = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="/word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>';
+    $parts["_rels/.rels"] = '<Relationships xmlns="http://schemas.openxmlformats.org/package/' +
+        '2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/' +
+        'officeDocument/2006/relationships/officeDocument" Target="/word/document.xml"/>' +
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/' +
+        'relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>';
     $parts["word/header1.xml"] = "<w:hdr" + DXT_NS + ">" + dxtP("", dxtR("", "Head")) + "</w:hdr>";
     $parts["word/header2.xml"] = "<w:hdr" + DXT_NS + ">" + dxtP("", dxtR("", "First")) + "</w:hdr>";
     $parts["word/footer1.xml"] = "<w:ftr" + DXT_NS + ">" +
         dxtP("", "<w:hyperlink r:id=\"rX\"><w:r><w:t>Foot</w:t></w:r></w:hyperlink>") + "</w:ftr>";
-    $parts["word/_rels/footer1.xml.rels"] = "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+    $parts["word/_rels/footer1.xml.rels"] = "<Relationships " +
+        "xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
         "<Relationship Id=\"rX\" Type=\"" + DXT_REL +
         "hyperlink\" Target=\"https://f.example/\" TargetMode=\"External\"/></Relationships>";
-    $parts["docProps/core.xml"] = '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
-        '<dc:title>Report</dc:title><dc:subject>Sub</dc:subject><dc:creator>Ada</dc:creator><cp:keywords>a, b</cp:keywords>' +
+    $parts["docProps/core.xml"] = '<cp:coreProperties ' +
+        'xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" ' +
+        'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" ' +
+        'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
+        '<dc:title>Report</dc:title><dc:subject>Sub</dc:subject><dc:creator>Ada</dc:creator>' +
+        '<cp:keywords>a, b</cp:keywords>' +
         '<dc:description>Desc</dc:description><dc:language>en-GB</dc:language>' +
-        '<dcterms:created xsi:type="dcterms:W3CDTF">2026-01-01T00:00:00Z</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">2026-02-01T00:00:00Z</dcterms:modified></cp:coreProperties>';
+        '<dcterms:created xsi:type="dcterms:W3CDTF">2026-01-01T00:00:00Z</dcterms:created>' +
+        '<dcterms:modified xsi:type="dcterms:W3CDTF">2026-02-01T00:00:00Z</dcterms:modified>' +
+        '</cp:coreProperties>';
     def d as Document init readDocx(dxtPack($parts, {}));
     testing.assertEqual(
         $d.page,
@@ -586,8 +662,10 @@ func testReadDocxReadsWhatWriteDocxWrites() {
 }
 
 func testReadDocxRoundTripsAMarkdownDocument() {
-    def d as Document init fromMarkdown("# Title\n\nSome **bold** and *it* with [a link](https://x.example/).\n\n" +
-        "- a\n- b\n  - c\n\n1. one\n2. two\n\n> quoted\n\n```\ncode\n```\n\n---\n\nText[^1].\n\n[^1]: The note.\n");
+    def d as Document init fromMarkdown("# Title\n\nSome **bold** and *it* with [a " +
+        "link](https://x.example/).\n\n" +
+        "- a\n- b\n  - c\n\n1. one\n2. two\n\n> quoted\n\n```\ncode\n```\n\n---\n\nText[^1].\n\n" +
+        "[^1]: The note.\n");
     def r as Document init readDocx(writeDocx($d));
     testing.assertEqual($r.blocks, $d.blocks);
     testing.assertEqual($r.lists, $d.lists);
@@ -648,7 +726,8 @@ func testReadDocxRefusesSpansPastTheCaps() {
         [dxtCellTable("<w:gridAfter w:val=\"" + $over + "\"/>", "")],
         "limit");
     # a vertical merge over MAX_SPAN rows reads, one row more does not
-    def first as string init "<w:tr><w:tc><w:tcPr><w:vMerge w:val=\"restart\"/></w:tcPr><w:p/></w:tc></w:tr>";
+    def first as string init "<w:tr><w:tc><w:tcPr><w:vMerge w:val=\"restart\"/></w:tcPr><w:p/>" +
+        "</w:tc></w:tr>";
     def more as string init "<w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr>";
     def d as Document init dxtRead("<w:tbl>" + $first + dxtTimes($more, MAX_SPAN - 1) + "</w:tbl>");
     testing.assertEqual($d.blocks[0].rows[0].cells[0].rowspan, MAX_SPAN);
@@ -736,11 +815,19 @@ func testReadDocxRefusesValuesTheModelCannotHold() {
 func testReadDocxNormalisesWhatWordWrites() {
     # a negative top or bottom margin, a date in a local format
     def body as string init dxtP("", dxtR("", "x")) +
-        "<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"-1440\" w:right=\"1080\" w:bottom=\"-720\" w:left=\"1080\"/></w:sectPr>";
+        "<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/>" +
+        "<w:pgMar w:top=\"-1440\" w:right=\"1080\" w:bottom=\"-720\" w:left=\"1080\"/></w:sectPr>";
     def parts as map of string to string init dxtParts($body, "");
-    $parts["_rels/.rels"] = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>';
-    $parts["docProps/core.xml"] = '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dcterms="http://purl.org/dc/terms/">' +
-        '<dcterms:created>3.12.2026 10:00</dcterms:created><dcterms:modified>2026-12-03T10:00:00Z</dcterms:modified></cp:coreProperties>';
+    $parts["_rels/.rels"] = '<Relationships xmlns="http://schemas.openxmlformats.org/package/' +
+        '2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/' +
+        'officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/' +
+        'relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>';
+    $parts["docProps/core.xml"] = '<cp:coreProperties ' +
+        'xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" ' +
+        'xmlns:dcterms="http://purl.org/dc/terms/">' +
+        '<dcterms:created>3.12.2026 10:00</dcterms:created><dcterms:modified>' +
+        '2026-12-03T10:00:00Z</dcterms:modified></cp:coreProperties>';
     def d as Document init readDocx(dxtPack($parts, {}));
     testing.assertEqual($d.page.marginTop, 1440);
     testing.assertEqual($d.page.marginBottom, 720);
@@ -768,7 +855,8 @@ func testReadDocxDropsANoteReferenceInANote() {
 }
 
 func testDxIndexFindsCloseTagsOutsideComments() {
-    def xmlText as string init "<w:body><w:tbl><w:tr><w:tc><w:tbl/><!-- <w:tbl> --></w:tc></w:tr></w:tbl></w:body>";
+    def xmlText as string init "<w:body><w:tbl><w:tr><w:tc><w:tbl/><!-- <w:tbl> --></w:tc></w:tr>" +
+        "</w:tbl></w:body>";
     def src as bytes init encoding.encode("utf-8", $xmlText);
     def closes as map of int to int init dxIndex($src);
     def tbl as int init strings.indexOf($xmlText, "<w:tbl>");

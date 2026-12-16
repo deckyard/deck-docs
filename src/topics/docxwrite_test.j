@@ -64,7 +64,10 @@ func testWriteDocxRuns() {
     def doc as string init docxPart($d, "word/document.xml");
     testing.assertTrue(strings.contains(
         $doc,
-        "<w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"Arial\"/><w:b/><w:i/><w:strike/><w:color w:val=\"C00000\"/><w:sz w:val=\"28\"/><w:highlight w:val=\"yellow\"/><w:u w:val=\"single\"/><w:vertAlign w:val=\"superscript\"/></w:rPr>"));
+        "<w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"Arial\"/><w:b/><w:i/>" +
+            "<w:strike/><w:color w:val=\"C00000\"/><w:sz w:val=\"28\"/>" +
+            "<w:highlight w:val=\"yellow\"/><w:u w:val=\"single\"/>" +
+            "<w:vertAlign w:val=\"superscript\"/></w:rPr>"));
     testing.assertTrue(strings.contains(
         $doc,
         "<w:t xml:space=\"preserve\"> a</w:t><w:tab/><w:t xml:space=\"preserve\">b</w:t><w:br/>"));
@@ -99,7 +102,8 @@ func testWriteDocxListsNotesHeaderFooterAndPictures() {
     testing.assertTrue(strings.contains(
         $doc,
         "<w:headerReference w:type=\"default\" r:id=\"rIdHeader\"/>"));
-    testing.assertTrue(strings.contains(partText($parts, "word/footnotes.xml", "DOCX"), "the note"));
+    def notes as string init partText($parts, "word/footnotes.xml", "DOCX");
+    testing.assertTrue(strings.contains($notes, "the note"));
     testing.assertTrue(strings.contains(partText($parts, "word/header1.xml", "DOCX"), "head"));
     testing.assertTrue(strings.contains(partText($parts, "word/footer1.xml", "DOCX"), "foot"));
     testing.assertEqual($parts["word/media/dot.png"], encoding.fromText("base64", PNG_DOT));

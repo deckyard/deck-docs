@@ -69,7 +69,8 @@ export func fromDoctree(tree as doctree.Node) as Document {
  *   "limit" past one of its caps
  * @example
  *   def tree as doctree.Node init markdown.parse(fs.readString("README.md"));
- *   def d as docs.Document init docs.fromDoctreeWith($tree, {"logo.png": fs.readBytes("logo.png")});
+ *   def d as docs.Document init docs.fromDoctreeWith($tree,
+ *       {"logo.png": fs.readBytes("logo.png")});
  */
 export func fromDoctreeWith(tree as doctree.Node, images as map of string to bytes) as Document {
     def d as Document init newDocument();

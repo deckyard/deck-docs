@@ -7,7 +7,8 @@
 #   jennifer test src/docs_test.j
 
 func testFromMarkdownMapsBlocks() {
-    def d as Document init fromMarkdown("# Title\n\nSome **bold** and *it* and `code` and [l](https://x).\n\n> quoted\n\n```\nline 1\nline 2\n```\n\n---\n");
+    def d as Document init fromMarkdown("# Title\n\nSome **bold** and *it* and `code` and " +
+        "[l](https://x).\n\n> quoted\n\n```\nline 1\nline 2\n```\n\n---\n");
     testing.assertEqual($d.blocks[0].style, "heading");
     testing.assertEqual($d.blocks[0].level, 1);
     def p as Block init $d.blocks[1];

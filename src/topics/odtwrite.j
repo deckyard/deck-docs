@@ -21,7 +21,8 @@ def const ODT_MIMETYPE as string init "application/vnd.oasis.opendocument.text";
 def const ODT_VERSION as string init "1.3";
 
 /** The namespace declarations of every written part. */
-def const ODT_NAMESPACES as string init " xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\"" +
+def const ODT_NAMESPACES as string init " " +
+    "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\"" +
     " xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\"" +
     " xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\"" +
     " xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\"" +
@@ -279,7 +280,8 @@ func odtTextProps(s as RunStyle) {
         $p[] = " fo:font-style=\"italic\"";
     }
     if ($s.underline) {
-        $p[] = " style:text-underline-style=\"solid\" style:text-underline-width=\"auto\" style:text-underline-color=\"font-color\"";
+        $p[] = " style:text-underline-style=\"solid\" style:text-underline-width=\"auto\" " +
+            "style:text-underline-color=\"font-color\"";
     }
     if ($s.strike) {
         $p[] = " style:text-line-through-style=\"solid\" style:text-line-through-type=\"single\"";
@@ -440,12 +442,15 @@ func odtAutomaticStyles(d as Document, textKeys as list of string, paraKeys as l
             "\" style:family=\"paragraph\" style:parent-style-name=\"" + $f[0] +
             "\"><style:paragraph-properties fo:text-align=\"" + $f[1] + "\"/></style:style>";
     }
-    $p[] = "<style:style style:name=\"PB\" style:family=\"paragraph\" style:parent-style-name=\"Standard\">" +
+    $p[] = "<style:style style:name=\"PB\" style:family=\"paragraph\" " +
+        "style:parent-style-name=\"Standard\">" +
         "<style:paragraph-properties fo:break-before=\"page\"/></style:style>";
     def textWidth as int init $d.page.width - $d.page.marginLeft - $d.page.marginRight;
-    $p[] = "<style:style style:name=\"TB\" style:family=\"table\"><style:table-properties style:width=\"" +
+    $p[] = "<style:style style:name=\"TB\" style:family=\"table\">" +
+        "<style:table-properties style:width=\"" +
         odtCm(odtTwipsUm(math.max($textWidth, 1))) + "\" table:align=\"margins\"/></style:style>";
-    $p[] = "<style:style style:name=\"TC\" style:family=\"table-cell\"><style:table-cell-properties" +
+    $p[] = "<style:style style:name=\"TC\" style:family=\"table-cell\">" +
+        "<style:table-cell-properties" +
         " fo:padding=\"0.097cm\" fo:border=\"0.5pt solid #000000\"/></style:style>";
     $p[] = "<style:style style:name=\"fr1\" style:family=\"graphic\"><style:graphic-properties" +
         " style:vertical-pos=\"top\" style:vertical-rel=\"baseline\"/></style:style>";
@@ -475,8 +480,10 @@ func odtListStyle(name as string, l as ListDef) {
     def p as list of string init ["<text:list-style style:name=\"" + $name + "\">"];
     for (def lvl in 0..10) {
         def indent as string init odtCm(6350 * ($lvl + 1));
-        def props as string init "<style:list-level-properties text:list-level-position-and-space-mode=\"label-alignment\">" +
-            "<style:list-level-label-alignment text:label-followed-by=\"listtab\" text:list-tab-stop-position=\"" +
+        def props as string init "<style:list-level-properties " +
+            "text:list-level-position-and-space-mode=\"label-alignment\">" +
+            "<style:list-level-label-alignment text:label-followed-by=\"listtab\" " +
+            "text:list-tab-stop-position=\"" +
             $indent + "\" fo:text-indent=\"-0.635cm\" fo:margin-left=\"" + $indent +
             "\"/></style:list-level-properties>";
         def level as string init convert.toString($lvl + 1);
@@ -533,11 +540,14 @@ func odtFontFaces(fonts as list of string) {
 func odtManifest(media as list of Media) {
     def p as list of string init [
         XML_DECLARATION,
-        "<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"" +
+        "<manifest:manifest " +
+            "xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" " +
+            "manifest:version=\"" +
             ODT_VERSION + "\">",
         "<manifest:file-entry manifest:full-path=\"/\" manifest:version=\"" + ODT_VERSION +
             "\" manifest:media-type=\"" + ODT_MIMETYPE + "\"/>",
-        "<manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/>",
+        "<manifest:file-entry manifest:full-path=\"content.xml\" " +
+            "manifest:media-type=\"text/xml\"/>",
         "<manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/>",
         "<manifest:file-entry manifest:full-path=\"meta.xml\" manifest:media-type=\"text/xml\"/>"
     ];
@@ -616,7 +626,8 @@ func odtStylesPart(d as Document, ctx as OdtContext, auto as string, fonts as st
     if ($pg.width > $pg.height) {
         $orient = "landscape";
     }
-    def layout as string init "<style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"" +
+    def layout as string init "<style:page-layout style:name=\"pm1\">" +
+        "<style:page-layout-properties fo:page-width=\"" +
         odtCm(odtTwipsUm($pg.width)) + "\" fo:page-height=\"" + odtCm(odtTwipsUm($pg.height)) +
         "\" style:print-orientation=\"" + $orient + "\" fo:margin-top=\"" +
         odtCm(odtTwipsUm($pg.marginTop)) +
@@ -624,7 +635,8 @@ func odtStylesPart(d as Document, ctx as OdtContext, auto as string, fonts as st
         odtCm(odtTwipsUm($pg.marginLeft)) + "\" fo:margin-right=\"" +
         odtCm(odtTwipsUm($pg.marginRight)) +
         "\"/><style:header-style/><style:footer-style/></style:page-layout>";
-    def master as string init "<style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\">";
+    def master as string init "<style:master-page style:name=\"Standard\" " +
+        "style:page-layout-name=\"pm1\">";
     if (len($d.header) > 0) {
         $master = $master + "<style:header>" + odtBlocks($d.header, $ctx, "header", false, 0) +
             "</style:header>";
@@ -649,7 +661,8 @@ func odtStylesPart(d as Document, ctx as OdtContext, auto as string, fonts as st
  */
 func odtNamedStyles() {
     def p as list of string init [
-        "<style:default-style style:family=\"paragraph\"><style:paragraph-properties fo:margin-top=\"0cm\" fo:margin-bottom=\"0cm\"/>" +
+        "<style:default-style style:family=\"paragraph\">" +
+            "<style:paragraph-properties fo:margin-top=\"0cm\" fo:margin-bottom=\"0cm\"/>" +
             "<style:text-properties fo:font-size=\"12pt\"/></style:default-style>",
         odtParaStyle("Standard", "", "", "", ""),
         odtParaStyle("Text_20_body", "Text body", "Standard", "fo:margin-bottom=\"0.247cm\"", ""),
@@ -705,7 +718,8 @@ func odtNamedStyles() {
             "Horizontal_20_Line",
             "Horizontal Line",
             "Standard",
-            "fo:margin-bottom=\"0.5cm\" fo:border-bottom=\"0.5pt solid #808080\" fo:padding=\"0cm\"",
+            "fo:margin-bottom=\"0.5cm\" fo:border-bottom=\"0.5pt solid #808080\" " +
+                "fo:padding=\"0cm\"",
             ""),
         odtParaStyle(
             "Footnote",
@@ -728,13 +742,16 @@ func odtNamedStyles() {
         def n as string init convert.toString($i + 1);
         $p[] = "<style:style style:name=\"Heading_20_" + $n + "\" style:display-name=\"Heading " +
             $n +
-            "\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:next-style-name=\"Text_20_body\"" +
+            "\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" " +
+            "style:next-style-name=\"Text_20_body\"" +
             " style:default-outline-level=\"" + $n +
             "\" style:class=\"text\"><style:text-properties fo:font-size=\"" +
             $sizes[$i] + "\" fo:font-weight=\"bold\"/></style:style>";
     }
-    $p[] = "<style:style style:name=\"Internet_20_link\" style:display-name=\"Internet link\" style:family=\"text\">" +
-        "<style:text-properties fo:color=\"#000080\" style:text-underline-style=\"solid\" style:text-underline-width=\"auto\"" +
+    $p[] = "<style:style style:name=\"Internet_20_link\" style:display-name=\"Internet link\" " +
+        "style:family=\"text\">" +
+        "<style:text-properties fo:color=\"#000080\" style:text-underline-style=\"solid\" " +
+        "style:text-underline-width=\"auto\"" +
         " style:text-underline-color=\"font-color\"/></style:style>";
     return strings.join($p, "");
 }
@@ -951,7 +968,8 @@ func odtInlines(inlines as list of Inline, ctx as OdtContext, inNote as bool, de
             continue;
         }
         def runs as list of string init [];
-        while ($i < len($inlines) and $inlines[$i].link == $target and $inlines[$i].kind != "image") {
+        while ($i < len($inlines) and $inlines[$i].link == $target and
+            $inlines[$i].kind != "image") {
             $runs[] = odtInline($inlines[$i], $ctx, $inNote, $depth);
             $i = $i + 1;
         }

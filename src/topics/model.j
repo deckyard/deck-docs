@@ -121,7 +121,8 @@ export def struct Cell {
  *
  * @field ordered {bool} numbered rather than bulleted
  * @field start {int} the first number of an ordered list
- * @field format {string} `"bullet"`, `"decimal"`, `"lowerLetter"`, `"upperLetter"`, `"lowerRoman"` or `"upperRoman"`
+ * @field format {string} `"bullet"`, `"decimal"`, `"lowerLetter"`, `"upperLetter"`, `"lowerRoman"`
+ *   or `"upperRoman"`
  */
 export def struct ListDef {
     ordered as bool,
@@ -658,7 +659,8 @@ export func bullets() as ListDef {
 /**
  * A numbered list definition.
  *
- * @param format {string} `"decimal"`, `"lowerLetter"`, `"upperLetter"`, `"lowerRoman"` or `"upperRoman"`
+ * @param format {string} `"decimal"`, `"lowerLetter"`, `"upperLetter"`, `"lowerRoman"` or
+ *   `"upperRoman"`
  * @param start {int} the first number, 1 or more
  * @return {ListDef} the definition
  * @throws {Error} kind "docs" for an unknown format or a start below 1
@@ -867,7 +869,8 @@ def const MAX_PICTURE_PX as int init 100000;
 def const NON_XML as string init '[\x00-\x08\x0B\x0C\x0E-\x1F\x{FFFE}\x{FFFF}]';
 
 /** An ISO 8601 date, optionally with a time and a zone, as the writers take it. */
-def const ISO_DATE as string init '^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$';
+def const ISO_DATE as string init '^\d{4}-\d{2}-\d{2}(?:[T ' +
+    ']\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$';
 
 /**
  * What `checkDocument` gathers while it walks the blocks: what references

@@ -86,7 +86,8 @@ func odfMimetype(b as bytes, e as ZipDirEntry) {
  *
  * @param b {bytes} the file contents
  * @return {Document} the document
- * @throws {Error} kind "docs" for an unknown format or a malformed document; kind "limit" past a cap
+ * @throws {Error} kind "docs" for an unknown format or a malformed document; kind "limit" past
+ *   a cap
  * @example
  *   def d as docs.Document init docs.read(fs.readBytes("in.odt"));
  */
@@ -129,7 +130,8 @@ export func write(d as Document, format as string) as bytes {
  *
  * @param file {string} the path
  * @return {Document} the document
- * @throws {Error} what `fs.readBytes` throws; kind "docs" for an unknown format or a malformed document
+ * @throws {Error} what `fs.readBytes` throws; kind "docs" for an unknown format or a malformed
+ *   document
  * @example
  *   def d as docs.Document init docs.open("report.docx");
  */

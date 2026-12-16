@@ -27,31 +27,78 @@ func rtfParaTexts(d as Document) {
 }
 
 /** What WordPad writes: no stylesheet, old-style numbering, \'hh text. */
-def const RTF_WORDPAD as string init '{\rtf1\ansi\ansicpg1252\deff0\nouicompat\deflang1033{\fonttbl{\f0\fnil\fcharset0 Calibri;}{\f1\fnil\fcharset2 Symbol;}}
+def const RTF_WORDPAD as string init '{\rtf1\ansi\ansicpg1252\deff0\nouicompat\deflang1033{' +
+    '\fonttbl{\f0\fnil\fcharset0 Calibri;}{\f1\fnil\fcharset2 Symbol;}}
 {\*\generator Riched20 10.0.19041}\viewkind4\uc1
 \pard\sa200\sl276\slmult1\f0\fs22\lang9 Hello \b bold\b0  and \i italic\i0 .\par
-{\pntext\f1\"B7\tab}{\*\pn\pnlvlblt\pnf1\pnindent0{\pntxtb\"B7}}\fi-360\li720\sa200\sl276\slmult1 one\par
+{\pntext\f1\"B7\tab}{\*\pn\pnlvlblt\pnf1\pnindent0{\pntxtb\"B7}}' +
+    '\fi-360\li720\sa200\sl276\slmult1 one\par
 {\pntext\f1\"B7\tab}two\par
 \pard\sa200\sl276\slmult1 Caf\"e9 costs 5\\u8364? \emdash\~ok\par
 }
 ';
 
 /** What Word writes, cut down: a stylesheet, lists, a field, a footnote, a comment. */
-def const RTF_WORD_DOC as string init '{\rtf1\adeflang1025\ansi\ansicpg1252\uc1\adeff31507\deff0\stshfdbch31505\deflang1033\deflangfe1033{\upr{\fonttbl{\f0\fbidi \froman\fcharset0\fprq2{\*\panose 02020603050405020304}Times New Roman;}}{\*\ud{\fonttbl{\f0\fbidi \froman\fcharset0\fprq2{\*\panose 02020603050405020304}Times New Roman;}{\f2\fbidi \fmodern\fcharset0\fprq1{\*\panose 02070309020205020404}Courier New;}{\f13\fbidi \fmodern\fcharset128\fprq1{\*\panose 02020609040205080304}MS Mincho{\*\falt ?l?r ??\"96\"be};}{\f39\fbidi \fswiss\fcharset0\fprq2 Calibri;}}}}
+def const RTF_WORD_DOC as string init '{\rtf1\adeflang1025\ansi\ansicpg1252\uc1\adeff31507\deff0' +
+    '\stshfdbch31505\deflang1033\deflangfe1033{\upr{\fonttbl{\f0\fbidi \froman\fcharset0\fprq2{\*' +
+    '\panose 02020603050405020304}Times New Roman;}}{\*\ud{\fonttbl{\f0\fbidi \froman\fcharset0' +
+    '\fprq2{\*\panose 02020603050405020304}Times New Roman;}{\f2\fbidi \fmodern\fcharset0\fprq1{' +
+    '\*\panose 02070309020205020404}Courier New;}{\f13\fbidi \fmodern\fcharset128\fprq1{\*' +
+    '\panose 02020609040205080304}MS Mincho{\*\falt ?l?r ??\"96\"be};}' +
+    '{\f39\fbidi \fswiss\fcharset0\fprq2 Calibri;}}}}
 {\colortbl;\red0\green0\blue0;\red5\green99\blue193;\ctextone\ctint255\cshade255\red0\green0\blue0;}
-{\*\defchp \fs22 }{\stylesheet{\ql \li0\ri0\sa160\sl259\slmult1\widctlpar\wrapdefault\aspalpha\aspnum\faauto\adjustright\rin0\lin0\itap0 \rtlch\fcs1 \af31507\afs22\alang1025 \ltrch\fcs0 \f39\fs22\lang1033\langfe1033\cgrid\langnp1033\langfenp1033 \snext0 \sqformat \spriority0 Normal;}{\s1\ql \li0\ri0\sb240\keepn\widctlpar\wrapdefault\aspalpha\aspnum\faauto\outlinelevel0\adjustright\rin0\lin0\itap0 \rtlch\fcs1 \af31503\afs32\alang1025 \ltrch\fcs0 \f39\fs32\cf2\lang1033\langfe1033\kerning32\sbasedon0 \snext0 \slink15 \sqformat \spriority9 heading 1;}{\*\cs10 \additive \ssemihidden \sunhideused \spriority1 Default Paragraph Font;}{\s16\ql \li0\ri0\widctlpar\wrapdefault\aspalpha\aspnum\faauto\adjustright\rin0\lin0\itap0 \rtlch\fcs1 \af31507\afs20\alang1025 \ltrch\fcs0 \f39\fs20\lang1033\langfe1033\cgrid\langnp1033\langfenp1033 \sbasedon0 \snext16 \slink17 \ssemihidden \sunhideused footnote text;}{\*\cs18 \additive \rtlch\fcs1 \af0 \ltrch\fcs0 \super \sbasedon10 \ssemihidden \sunhideused footnote reference;}{\s20\ql \li720\ri720\widctlpar\itap0 \i\f39\fs22 \sbasedon0 \snext0 \sqformat Quote;}{\s21\ql \li0\ri0\widctlpar\tqc\tx4513\tqr\tx9026\itap0 \f39\fs22 \sbasedon0 \snext21 \slink23 header;}}
-{\*\listtable{\list\listtemplateid-1\listhybrid{\listlevel\levelnfc23\levelnfcn23\leveljc0\leveljcn0\levelfollow0\levelstartat1\lvltentative{\leveltext\leveltemplateid67698689\"01\\u-3913 ?;}{\levelnumbers;}\f3\fbias0 \fi-360\li720\lin720 }{\listlevel\levelnfc4\levelnfcn4\leveljc0\leveljcn0\levelfollow0\levelstartat1{\leveltext\"02\"01.;}{\levelnumbers\"01;}\fi-360\li1440\lin1440 }{\listname ;}\listid1531187547}{\list\listtemplateid42\listhybrid{\listlevel\levelnfc2\levelnfcn2\leveljc0\leveljcn0\levelfollow0\levelstartat4{\leveltext\"02\"00.;}{\levelnumbers\"01;}\fi-360\li720\lin720 }{\listname ;}\listid42}}
-{\*\listoverridetable{\listoverride\listid42\listoverridecount0\ls1}{\listoverride\listid1531187547\listoverridecount0\ls2}}
-{\*\rsidtbl \rsid1771235\rsid5974373}{\mmathPr\mmathFont34\mbrkBin0}{\info{\title Quarterly report}{\author Ada Lovelace}{\operator Ada}{\creatim\yr2026\mo12\dy3\hr10\min5}{\revtim\yr2026\mo12\dy4\hr9\min30}{\version2}{\edmins3}{\nofpages1}{\*\company Example}}
+{\*\defchp \fs22 }{\stylesheet{\ql \li0\ri0\sa160\sl259\slmult1\widctlpar\wrapdefault\aspalpha' +
+    '\aspnum\faauto\adjustright\rin0\lin0\itap0 \rtlch\fcs1 \af31507\afs22\alang1025 \ltrch\fcs0 ' +
+    '\f39\fs22\lang1033\langfe1033\cgrid\langnp1033\langfenp1033 \snext0 \sqformat \spriority0 ' +
+    'Normal;}{\s1\ql \li0\ri0\sb240\keepn\widctlpar\wrapdefault\aspalpha\aspnum\faauto' +
+    '\outlinelevel0\adjustright\rin0\lin0\itap0 \rtlch\fcs1 \af31503\afs32\alang1025 \ltrch\fcs0 ' +
+    '\f39\fs32\cf2\lang1033\langfe1033\kerning32\sbasedon0 \snext0 \slink15 \sqformat ' +
+    '\spriority9 heading 1;}{\*\cs10 \additive \ssemihidden \sunhideused \spriority1 Default ' +
+    'Paragraph Font;}{\s16\ql \li0\ri0\widctlpar\wrapdefault\aspalpha\aspnum\faauto\adjustright' +
+    '\rin0\lin0\itap0 \rtlch\fcs1 \af31507\afs20\alang1025 \ltrch\fcs0 \f39\fs20\lang1033' +
+    '\langfe1033\cgrid\langnp1033\langfenp1033 \sbasedon0 \snext16 \slink17 \ssemihidden ' +
+    '\sunhideused footnote text;}{\*\cs18 \additive \rtlch\fcs1 \af0 \ltrch\fcs0 \super ' +
+    '\sbasedon10 \ssemihidden \sunhideused footnote reference;}{\s20\ql \li720\ri720\widctlpar' +
+    '\itap0 \i\f39\fs22 \sbasedon0 \snext0 \sqformat Quote;}{\s21\ql \li0\ri0\widctlpar\tqc' +
+    '\tx4513\tqr\tx9026\itap0 \f39\fs22 \sbasedon0 \snext21 \slink23 header;}}
+{\*\listtable{\list\listtemplateid-1\listhybrid{\listlevel\levelnfc23\levelnfcn23\leveljc0' +
+    '\leveljcn0\levelfollow0\levelstartat1\lvltentative{\leveltext\leveltemplateid67698689\"01\' +
+    '\u-3913 ?;}{\levelnumbers;}\f3\fbias0 \fi-360\li720\lin720 }{\listlevel\levelnfc4\levelnfcn4' +
+    '\leveljc0\leveljcn0\levelfollow0\levelstartat1{\leveltext\"02\"01.;}{\levelnumbers\"01;}' +
+    '\fi-360\li1440\lin1440 }{\listname ;}\listid1531187547}{\list\listtemplateid42\listhybrid{' +
+    '\listlevel\levelnfc2\levelnfcn2\leveljc0\leveljcn0\levelfollow0\levelstartat4{\leveltext\"02' +
+    '\"00.;}{\levelnumbers\"01;}\fi-360\li720\lin720 }{\listname ;}\listid42}}
+{\*\listoverridetable{\listoverride\listid42\listoverridecount0\ls1}' +
+    '{\listoverride\listid1531187547\listoverridecount0\ls2}}
+{\*\rsidtbl \rsid1771235\rsid5974373}{\mmathPr\mmathFont34\mbrkBin0}' +
+    '{\info{\title Quarterly report}{\author Ada Lovelace}{\operator Ada}' +
+    '{\creatim\yr2026\mo12\dy3\hr10\min5}{\revtim\yr2026\mo12\dy4\hr9\min30}{\version2}{\edmins3}' +
+    '{\nofpages1}{\*\company Example}}
 \paperw11906\paperh16838\margl1440\margr1440\margt1440\margb1440\gutter0\ltrsect
-\widowctrl\ftnbj\aenddoc\trackmoves0\trackformatting1\donotembedsysfont1\relyonvml0\donotembedlingdata0\viewkind1\viewscale100
-\sectd \ltrsect\linex0\headery708\footery708\colsx708\endnhere\sectlinegrid360\sectdefaultcl\sftnbj {\headerr \ltrpar \pard\plain \ltrpar\s21\ql \li0\ri0\widctlpar\itap0 \f39\fs22 {\rtlch\fcs1 \af31507 \ltrch\fcs0 \insrsid5974373 Running head}{\par }}
+\widowctrl\ftnbj\aenddoc\trackmoves0\trackformatting1\donotembedsysfont1\relyonvml0' +
+    '\donotembedlingdata0\viewkind1\viewscale100
+\sectd \ltrsect\linex0\headery708\footery708\colsx708\endnhere\sectlinegrid360\sectdefaultcl' +
+    '\sftnbj {\headerr \ltrpar \pard\plain \ltrpar\s21\ql \li0\ri0\widctlpar\itap0 \f39\fs22 {' +
+    '\rtlch\fcs1 \af31507 \ltrch\fcs0 \insrsid5974373 Running head}{\par }}
 {\footerf \ltrpar \pard\plain First page footer\par }
-\pard\plain \ltrpar\s1\ql \li0\ri0\sb240\keepn\widctlpar\outlinelevel0\itap0 \rtlch\fcs1 \af31503\afs32 \ltrch\fcs0 \f39\fs32\cf2\kerning32 {\rtlch\fcs1 \af31503 \ltrch\fcs0 \insrsid5974373 Introduction}{\par }
-\pard\plain \ltrpar\ql \li0\ri0\sa160\sl259\slmult1\widctlpar\itap0 \f39\fs22 {\insrsid1771235 See }{\field{\*\fldinst {\insrsid1771235  HYPERLINK "https://example.org/" \\o "tip" }{\insrsid1771235 {\*\datafield 00d0c9ea79f9bace118c8200aa004ba90b02}}}{\fldrslt {\cs19\ul\cf2\insrsid1771235 example}}}{\insrsid1771235 , }{\f2\insrsid1771235 code()}{\insrsid1771235 , }{\b\insrsid1771235 bold}{\insrsid1771235 .}{\cs18\super\insrsid1771235 \chftn {\footnote \ltrpar \pard\plain \ltrpar\s16\ql \li0\ri0\widctlpar\itap0 \f39\fs20 {\cs18\super \chftn }{ A source.}}}{\insrsid1771235  }{\*\atrfstart 1}{Noted}{\*\atrfend 1}{\*\atnid AL}{\*\atnauthor Ada Lovelace}\chatn {\*\annotation{\*\atnref 1}{\*\atndate 132913797}\pard\plain \s22 {\field{\*\fldinst {\chatn }}{\fldrslt }}{Check this.}\par }{\par }
-\pard\plain \ltrpar\ql \fi-360\li720\ri0\widctlpar\ls1\ilvl0\itap0 \f39\fs22 {\listtext\pard\plain \ltrpar iv.\tab}{First}{\par }
+\pard\plain \ltrpar\s1\ql \li0\ri0\sb240\keepn\widctlpar\outlinelevel0\itap0 \rtlch\fcs1 ' +
+    '\af31503\afs32 \ltrch\fcs0 \f39\fs32\cf2\kerning32 {\rtlch\fcs1 \af31503 \ltrch\fcs0 ' +
+    '\insrsid5974373 Introduction}{\par }
+\pard\plain \ltrpar\ql \li0\ri0\sa160\sl259\slmult1\widctlpar\itap0 \f39\fs22 {\insrsid1771235 ' +
+    'See }{\field{\*\fldinst {\insrsid1771235  HYPERLINK "https://example.org/" \\o "tip" }' +
+    '{\insrsid1771235 {\*\datafield 00d0c9ea79f9bace118c8200aa004ba90b02}}}' +
+    '{\fldrslt {\cs19\ul\cf2\insrsid1771235 example}}}{\insrsid1771235 , }' +
+    '{\f2\insrsid1771235 code()}{\insrsid1771235 , }{\b\insrsid1771235 bold}{\insrsid1771235 .}' +
+    '{\cs18\super\insrsid1771235 \chftn {\footnote \ltrpar \pard\plain \ltrpar\s16\ql ' +
+    '\li0\ri0\widctlpar\itap0 \f39\fs20 {\cs18\super \chftn }{ A source.}}}{\insrsid1771235  }' +
+    '{\*\atrfstart 1}{Noted}{\*\atrfend 1}{\*\atnid AL}{\*\atnauthor Ada Lovelace}' +
+    '\chatn {\*\annotation{\*\atnref 1}{\*\atndate 132913797}\pard\plain \s22 {\field{\*\fldinst ' +
+    '{\chatn }}{\fldrslt }}{Check this.}\par }{\par }
+\pard\plain \ltrpar\ql \fi-360\li720\ri0\widctlpar\ls1\ilvl0\itap0 \f39\fs22 ' +
+    '{\listtext\pard\plain \ltrpar iv.\tab}{First}{\par }
 {\listtext\pard\plain \ltrpar v.\tab}{Second}{\par }
-\pard\plain \ltrpar\ql \fi-360\li1440\ri0\widctlpar\ls2\ilvl1\itap0 \f39\fs22 {\listtext\pard\plain \ltrpar a.\tab}{Nested}{\par }
+\pard\plain \ltrpar\ql \fi-360\li1440\ri0\widctlpar\ls2\ilvl1\itap0 \f39\fs22 ' +
+    '{\listtext\pard\plain \ltrpar a.\tab}{Nested}{\par }
 \pard\plain \ltrpar\s20\ql \li720\ri720\widctlpar\itap0 \i\f39\fs22 {Quoted.}{\par }
 \pard\plain \ltrpar\qc \f39\fs22 {\i0 Centred}{\par }
 }
@@ -59,8 +106,21 @@ def const RTF_WORD_DOC as string init '{\rtf1\adeflang1025\ansi\ansicpg1252\uc1\
 
 /** A Word table: a header row, a merged pair of columns, a merged pair of rows. */
 def const RTF_WORD_TABLE as string init '{\rtf1\ansi\ansicpg1252\deff0{\fonttbl{\f0 Calibri;}}
-\trowd \irow0\irowband0\ltrrow\ts11\trgaph108\trleft-108\trhdr\trbrdrt\brdrs\brdrw10 \clvmgf\clvertalt\clbrdrt\brdrs\brdrw10 \cltxlrtb\clftsWidth3\clwWidth3000\clshdrawnil \cellx2892\clmgf\clvertalt\cltxlrtb \cellx5892\clmrg\clvertalt\cltxlrtb \cellx8892\pard\plain \ltrpar\ql \li0\ri0\widctlpar\intbl\wrapdefault\aspalpha\aspnum\faauto\adjustright\rin0\lin0 \f0\fs22 {Tall}{\cell }{Wide}{\cell }{\cell }\pard\plain \ltrpar\ql \li0\ri0\widctlpar\intbl\wrapdefault\aspalpha\aspnum\faauto\adjustright\rin0\lin0 {\trowd \irow0\irowband0\ltrrow\ts11\trgaph108\trleft-108\trhdr\trbrdrt\brdrs\brdrw10 \clvmgf\cellx2892\clmgf\cellx5892\clmrg\cellx8892\row }
-\trowd \irow1\irowband1\lastrow\ltrrow\ts11\trgaph108\trleft-108 \clvmrg\cellx2892\cellx5892\cellx8892\pard\plain \ltrpar\intbl \f0\fs22 {\cell }{B}{\cell }{C1}{\par }{C2}{\cell }\pard\plain \intbl {\trowd \irow1\irowband1\lastrow\ltrrow\ts11\trgaph108\trleft-108 \clvmrg\cellx2892\cellx5892\cellx8892\row }
+\trowd \irow0\irowband0\ltrrow\ts11\trgaph108\trleft-108\trhdr\trbrdrt\brdrs\brdrw10 ' +
+    '\clvmgf\clvertalt\clbrdrt\brdrs\brdrw10 \cltxlrtb\clftsWidth3\clwWidth3000\clshdrawnil ' +
+    '\cellx2892\clmgf\clvertalt\cltxlrtb \cellx5892\clmrg\clvertalt\cltxlrtb ' +
+    '\cellx8892\pard\plain \ltrpar\ql ' +
+    '\li0\ri0\widctlpar\intbl\wrapdefault\aspalpha\aspnum\faauto\adjustright\rin0\lin0 \f0\fs22 ' +
+    '{Tall}{\cell }{Wide}{\cell }{\cell }' +
+    '\pard\plain \ltrpar\ql ' +
+    '\li0\ri0\widctlpar\intbl\wrapdefault\aspalpha\aspnum\faauto\adjustright\rin0\lin0 {\trowd ' +
+    '\irow0\irowband0\ltrrow\ts11\trgaph108\trleft-108\trhdr\trbrdrt\brdrs\brdrw10 ' +
+    '\clvmgf\cellx2892\clmgf\cellx5892\clmrg\cellx8892\row }
+\trowd \irow1\irowband1\lastrow\ltrrow\ts11\trgaph108\trleft-108 ' +
+    '\clvmrg\cellx2892\cellx5892\cellx8892\pard\plain \ltrpar\intbl \f0\fs22 {\cell }{B}{\cell }' +
+    '{C1}{\par }{C2}{\cell }' +
+    '\pard\plain \intbl {\trowd \irow1\irowband1\lastrow\ltrrow\ts11\trgaph108\trleft-108 ' +
+    '\clvmrg\cellx2892\cellx5892\cellx8892\row }
 \pard\plain \ltrpar\ql \itap0 \f0\fs22 {After.}{\par }
 }
 ';
@@ -189,8 +249,11 @@ func testRtfReadNestedTable() {
 }
 
 func testRtfReadLibreOfficeStyleNames() {
-    def d as Document init rtfReadText('{\rtf1\ansi\deff0{\fonttbl{\f0\froman Liberation Serif;}{\f1\fmodern Liberation Mono;}}
-{\stylesheet{\s0\snext0 Normal;}{\s1\sb240\sa120\keepn\outlinelevel1\b\fs28\sbasedon2\snext3 Heading 2;}{\s2\sa0\f1\fs20 Preformatted Text;}{\s3 Body Text;}{\s4\outlinelevel3 My Heading;}{\s5\f1 Listing;}{\s6 Horizontal Line;}}
+    def d as Document init rtfReadText('{\rtf1\ansi\deff0{\fonttbl{\f0\froman Liberation Serif;}' +
+        '{\f1\fmodern Liberation Mono;}}
+{\stylesheet{\s0\snext0 Normal;}{\s1\sb240\sa120\keepn\outlinelevel1\b\fs28\sbasedon2\snext3 ' +
+        'Heading 2;}{\s2\sa0\f1\fs20 Preformatted Text;}{\s3 Body Text;}' +
+        '{\s4\outlinelevel3 My Heading;}{\s5\f1 Listing;}{\s6 Horizontal Line;}}
 {\s1\outlinelevel1\b\fs28 Two\par}
 {\s2\f1\fs20 x = 1\par}
 {\s3 Body\par}
@@ -207,10 +270,12 @@ func testRtfReadLibreOfficeStyleNames() {
 }
 
 func testRtfReadCodePages() {
-    def ru as Document init rtfReadText('{\rtf1\ansi\ansicpg1251\deff0 \"cf\"f0\"e8\"e2\"e5\"f2\par}');
+    def ru as Document init rtfReadText('{\rtf1\ansi\ansicpg1251\deff0 ' +
+        '\"cf\"f0\"e8\"e2\"e5\"f2\par}');
     testing.assertEqual(rtfParaTexts($ru), ["Привет"]);
     # A font's character set wins over the document's code page.
-    def gr as Document init rtfReadText('{\rtf1\ansi\ansicpg1252{\fonttbl{\f0 Arial;}{\f1\fcharset161 Arial Greek;}}\f1 \"e1\"e2\f0  \"e9\par}');
+    def gr as Document init rtfReadText('{\rtf1\ansi\ansicpg1252{\fonttbl{\f0 ' +
+        'Arial;}{\f1\fcharset161 Arial Greek;}}\f1 \"e1\"e2\f0  \"e9\par}');
     testing.assertEqual(rtfParaTexts($gr), ["αβ é"]);
     # Raw 8-bit bytes are decoded the same way.
     def raw as bytes init encoding.encode("utf-8", '{\rtf1\ansi\ansicpg1250 ');
@@ -230,9 +295,11 @@ func testRtfReadRefusesUnsupportedCodePages() {
 
 func testRtfReadUnicodeSkipsFallbacks() {
     # With \uc2 two fallback bytes follow, so a Shift-JIS fallback is never decoded.
-    def jp as Document init rtfReadText('{\rtf1\ansi\ansicpg932\uc2 \\u12354\"82\"a0\\u12356\"82\"a2\par}');
+    def jp as Document init rtfReadText('{\rtf1\ansi\ansicpg932\uc2 ' +
+        '\\u12354\"82\"a0\\u12356\"82\"a2\par}');
     testing.assertEqual(rtfParaTexts($jp), ["あい"]);
-    def d as Document init rtfReadText('{\rtf1\ansi\uc1 a\\u-10179?\\u-8704?b\\u233 ?c{\uc0\\u8364}\\u8364?\par}');
+    def d as Document init rtfReadText('{\rtf1\ansi\uc1 a\\u-10179?\\u-8704?b\\u233 ' +
+        '?c{\uc0\\u8364}\\u8364?\par}');
     testing.assertEqual(rtfParaTexts($d), ["a😀béc€€"]);
 }
 
@@ -241,17 +308,20 @@ func testRtfReadRefusesAnUnpairedSurrogate() {
 }
 
 func testRtfReadSymbolsAndSpecialCharacters() {
-    def d as Document init rtfReadText('{\rtf1\ansi \{a\}\\\lquote q\rquote \ldblquote dq\rdblquote \endash\bullet x\-y\_z\par}');
+    def d as Document init rtfReadText('{\rtf1\ansi \{a\}\\\lquote q\rquote \ldblquote ' +
+        'dq\rdblquote \endash\bullet x\-y\_z\par}');
     testing.assertEqual(rtfParaTexts($d), ['{a}\' + "‘q’“dq”–•xy\u2011z"]);
 }
 
 func testRtfReadSkipsUnknownWordsAndDestinations() {
-    def d as Document init rtfReadText('{\rtf1\ansi\frobnicate42 a{\*\unknowndest secret {nested}}b{\v hidden}c{\xe index}{\*\bkmkstart top}d\par}');
+    def d as Document init rtfReadText('{\rtf1\ansi\frobnicate42 a{\*\unknowndest secret ' +
+        '{nested}}b{\v hidden}c{\xe index}{\*\bkmkstart top}d\par}');
     testing.assertEqual(rtfParaTexts($d), ["abcd"]);
 }
 
 func testRtfReadTabsBreaksPagesAndChanges() {
-    def d as Document init rtfReadText('{\rtf1\ansi a\tab b\line c\page d{\deleted gone}{\revised new}\par
+    def d as Document init rtfReadText('{\rtf1\ansi a\tab b\line c\page d{\deleted gone}' +
+        '{\revised new}\par
 \pard{\page}\par
 \pard\pagebb e\par
 \pard\par}');
@@ -259,9 +329,9 @@ func testRtfReadTabsBreaksPagesAndChanges() {
     for (def b in $d.blocks) {
         $kinds[] = $b.kind;
     }
-    testing.assertEqual(
-        $kinds,
-        ["paragraph", "pagebreak", "paragraph", "pagebreak", "pagebreak", "paragraph", "paragraph"]);
+    def para as string init "paragraph";
+    def brk as string init "pagebreak";
+    testing.assertEqual($kinds, [$para, $brk, $para, $brk, $brk, $para, $para]);
     testing.assertEqual(inlinesText($d.blocks[0].inlines), "a\tb\nc");
     testing.assertEqual($d.blocks[2].inlines[1].change, "delete");
     testing.assertEqual($d.blocks[2].inlines[2].change, "insert");
@@ -271,7 +341,8 @@ func testRtfReadTabsBreaksPagesAndChanges() {
 func testRtfReadPictures() {
     def png as bytes init rtfTestPicture("png");
     def hex as string init encoding.toText("hex", $png);
-    def d as Document init rtfReadText('{\rtf1\ansi {\*\shppict{\pict{\*\picprop{\sp{\sn wzDescription}{\sv A dot}}}\pngblip\picw2\pich1\picwgoal300\pichgoal150 ' +
+    def d as Document init rtfReadText('{\rtf1\ansi {\*\shppict{\pict{\*\picprop{\sp{\sn ' +
+        'wzDescription}{\sv A dot}}}\pngblip\picw2\pich1\picwgoal300\pichgoal150 ' +
         $hex[..20] + "\n" + $hex[20..] +
         '}}{\nonshppict{\pict\wmetafile8\picw2\pich1 0100}} {\pict\emfblip 0102}\par}');
     testing.assertEqual(len($d.media), 1);
@@ -439,7 +510,8 @@ func testRtfRoundTripNestedTable() {
 }
 
 func testRtfRoundTripFromMarkdown() {
-    def d as Document init fromMarkdown("# Title\n\nSome *emphasis* and `code`.\n\n- one\n- two\n\n| a | b |\n|---|---|\n| 1 | 2 |\n");
+    def d as Document init fromMarkdown("# Title\n\nSome *emphasis* and `code`.\n\n- one\n- two\n" +
+        "\n| a | b |\n|---|---|\n| 1 | 2 |\n");
     def back as Document init readRtf(writeRtf($d));
     testing.assertEqual(plainText($back), plainText($d));
     testing.assertEqual($back.blocks[0].style, "heading");
@@ -488,7 +560,8 @@ func testRtfReadSurrogatePairs() {
 }
 
 func testRtfReadNormalisesSizesThePageAndDates() {
-    def d as Document init rtfReadText('{\rtf1 \paperw-5\paperh9999999999\margl-99 {\info{\creatim\yr2026\mo13\dy1}{\revtim\yr2026\mo2\dy3}}\fs999999999 x\par}');
+    def d as Document init rtfReadText('{\rtf1 \paperw-5\paperh9999999999\margl-99 ' +
+        '{\info{\creatim\yr2026\mo13\dy1}{\revtim\yr2026\mo2\dy3}}\fs999999999 x\par}');
     testing.assertEqual($d.blocks[0].inlines[0].style.size, 3276);
     testing.assertEqual($d.page.width, 12240);
     testing.assertEqual($d.page.height, MAX_PAGE_TWIPS);
@@ -513,7 +586,8 @@ func testRtfReadPictureSizeOutOfRange() {
     def d as Document init rtfReadText('{\rtf1 {\pict\pngblip\picwgoal999999999\pichgoal-5 ' +
         $hex + '}\par}');
     testing.assertEqual([$d.media[0].width, $d.media[0].height], [2, 1]);
-    def big as Document init rtfReadText('{\rtf1 {\pict\pngblip\picwgoal9999999999\pichgoal30\picscalex9999999999 ' +
+    def big as Document init rtfReadText('{\rtf1 ' +
+        '{\pict\pngblip\picwgoal9999999999\pichgoal30\picscalex9999999999 ' +
         $hex + '}\par}');
     testing.assertEqual([$big.media[0].width, $big.media[0].height], [2, 1]);
 }

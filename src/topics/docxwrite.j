@@ -200,7 +200,8 @@ func docxContentTypes(d as Document) {
     def p as list of string init [
         XML_DECL,
         "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">",
-        "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>",
+        "<Default Extension=\"rels\" " +
+            "ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>",
         "<Default Extension=\"xml\" ContentType=\"application/xml\"/>",
         "<Default Extension=\"png\" ContentType=\"image/png\"/>",
         "<Default Extension=\"jpeg\" ContentType=\"image/jpeg\"/>",
@@ -209,8 +210,11 @@ func docxContentTypes(d as Document) {
         "<Override PartName=\"/word/document.xml\" ContentType=\"" + $wml + "document.main+xml\"/>",
         "<Override PartName=\"/word/styles.xml\" ContentType=\"" + $wml + "styles+xml\"/>",
         "<Override PartName=\"/word/settings.xml\" ContentType=\"" + $wml + "settings+xml\"/>",
-        "<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>",
-        "<Override PartName=\"/docProps/app.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.extended-properties+xml\"/>"
+        "<Override PartName=\"/docProps/core.xml\" " +
+            "ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>",
+        "<Override PartName=\"/docProps/app.xml\" " +
+            "ContentType=\"application/" +
+            "vnd.openxmlformats-officedocument.extended-properties+xml\"/>"
     ];
     if (len($d.lists) > 0) {
         $p[] = "<Override PartName=\"/word/numbering.xml\" ContentType=\"" + $wml +
@@ -239,7 +243,8 @@ func docxPackageRels() {
     return XML_DECL + "<Relationships xmlns=\"" + NS_PKG_RELS + "\">" +
         "<Relationship Id=\"rId1\" Type=\"" + REL +
         "officeDocument\" Target=\"word/document.xml\"/>" +
-        "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/>" +
+        "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/" +
+        "relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/>" +
         "<Relationship Id=\"rId3\" Type=\"" + REL +
         "extended-properties\" Target=\"docProps/app.xml\"/>" +
         "</Relationships>";
@@ -298,8 +303,10 @@ func docxPartRels(ctx as DocxContext, main as bool, d as Document) {
 func docxCore(m as Meta) {
     def p as list of string init [
         XML_DECL,
-        "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" ",
-        "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" ",
+        "<cp:coreProperties " +
+            "xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" ",
+        "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" " +
+            "xmlns:dcterms=\"http://purl.org/dc/terms/\" ",
         "xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">"
     ];
     def fields as list of list of string init [
@@ -334,7 +341,8 @@ func docxCore(m as Meta) {
  */
 func docxApp() {
     return XML_DECL +
-        "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\">" +
+        "<Properties " +
+        "xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\">" +
         "<Application>@deckyard/docs</Application></Properties>";
 }
 
@@ -435,11 +443,14 @@ func docxFootnotes(notes as list of Note, ctx as DocxContext) {
     def p as list of string init [
         XML_DECL,
         "<w:footnotes " + docxNamespaces() + ">",
-        "<w:footnote w:type=\"separator\" w:id=\"-1\"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>",
-        "<w:footnote w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>"
+        "<w:footnote w:type=\"separator\" w:id=\"-1\"><w:p><w:r><w:separator/></w:r></w:p>" +
+            "</w:footnote>",
+        "<w:footnote w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:r>" +
+            "<w:continuationSeparator/></w:r></w:p></w:footnote>"
     ];
     # The note's number is drawn by a footnoteRef run in its first paragraph.
-    def lead as string init "<w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t xml:space=\"preserve\"> </w:t></w:r>";
+    def lead as string init "<w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/></w:rPr>" +
+        "<w:footnoteRef/></w:r><w:r><w:t xml:space=\"preserve\"> </w:t></w:r>";
     for (def i in 0..len($notes)) {
         def body as string init "";
         if (len($notes[$i].blocks) == 0) {
@@ -649,7 +660,8 @@ func docxInline(x as Inline, ctx as DocxContext, header as bool) {
         return "<w:r>" + $rpr + "<w:br/></w:r>";
     }
     if ($x.kind == "note") {
-        return "<w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/></w:rPr><w:footnoteReference w:id=\"" +
+        return "<w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/></w:rPr>" +
+            "<w:footnoteReference w:id=\"" +
             convert.toString($x.note + 1) + "\"/></w:r>";
     }
     if ($x.kind == "image") {
@@ -731,14 +743,16 @@ func docxDrawing(x as Inline, ctx as DocxContext) {
         convert.toString($idx + 1) +
         "\" name=\"Picture " + convert.toString($idx + 1) + "\" descr=\"" + xmlEscape($x.text) +
         "\"/>" +
-        "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">" +
+        "<a:graphic>" +
+        "<a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">" +
         "<pic:pic><pic:nvPicPr><pic:cNvPr id=\"" + convert.toString($idx + 1) + "\" name=\"" +
         xmlEscape($x.media) + "\"/><pic:cNvPicPr/></pic:nvPicPr>" +
         "<pic:blipFill><a:blip r:embed=\"rIdImg" +
         convert.toString($idx + 1) + "\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>" +
         "<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"" + $cx + "\" cy=\"" + $cy +
         "\"/></a:xfrm>" +
-        "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>" +
+        "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData>" +
+        "</a:graphic>" +
         "</wp:inline></w:drawing>";
 }
 
@@ -789,8 +803,9 @@ func docxTable(b as Block, ctx as DocxContext, depth as int) {
                     $span[$x] = $cs;
                 }
             }
+            def isHead as bool init $ri < $b.headerRows;
             $cells[] = "<w:tc><w:tcPr>" + gridSpan($cs) + $merge + "</w:tcPr>" +
-                docxCellBlocks($b.rows[$ri].cells[$k].blocks, $ctx, $depth + 1, $ri < $b.headerRows) +
+                docxCellBlocks($b.rows[$ri].cells[$k].blocks, $ctx, $depth + 1, $isHead) +
                 "</w:tc>";
             $k = $k + 1;
             $col = $col + $cs;
@@ -808,7 +823,8 @@ func docxTable(b as Block, ctx as DocxContext, depth as int) {
         $grid[] = "<w:gridCol w:w=\"" + convert.toString($colWidth) + "\"/>";
     }
     return "<w:tbl><w:tblPr><w:tblStyle w:val=\"TableGrid\"/><w:tblW w:w=\"0\" w:type=\"auto\"/>" +
-        "<w:tblLook w:val=\"04A0\" w:firstRow=\"1\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" w:noHBand=\"0\" w:noVBand=\"1\"/>" +
+        "<w:tblLook w:val=\"04A0\" w:firstRow=\"1\" w:lastRow=\"0\" w:firstColumn=\"0\" " +
+        "w:lastColumn=\"0\" w:noHBand=\"0\" w:noVBand=\"1\"/>" +
         "</w:tblPr><w:tblGrid>" + strings.join($grid, "") + "</w:tblGrid>" +
         strings.join($rowsXml, "") + "</w:tbl>";
 }
@@ -896,9 +912,11 @@ func docxStyles() {
     def p as list of string init [
         XML_DECL,
         "<w:styles xmlns:w=\"" + NS_W + "\">",
-        "<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\" w:cs=\"Calibri\"/>",
+        "<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\" " +
+            "w:cs=\"Calibri\"/>",
         "<w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/></w:rPr></w:rPrDefault>",
-        "<w:pPrDefault><w:pPr><w:spacing w:after=\"120\" w:line=\"264\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults>",
+        "<w:pPrDefault><w:pPr><w:spacing w:after=\"120\" w:line=\"264\" w:lineRule=\"auto\"/>" +
+            "</w:pPr></w:pPrDefault></w:docDefaults>",
         paraStyle("Normal", "Normal", "", "", ""),
         paraStyle("Title", "Title", "<w:spacing w:after=\"240\"/>", "<w:sz w:val=\"56\"/>", ""),
         paraStyle(
@@ -917,7 +935,8 @@ func docxStyles() {
             "SourceCode",
             "Source Code",
             "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"F2F2F2\"/><w:spacing w:after=\"0\"/>",
-            "<w:rFonts w:ascii=\"Courier New\" w:hAnsi=\"Courier New\" w:cs=\"Courier New\"/><w:sz w:val=\"20\"/>",
+            "<w:rFonts w:ascii=\"Courier New\" w:hAnsi=\"Courier New\" w:cs=\"Courier New\"/>" +
+                "<w:sz w:val=\"20\"/>",
             ""),
         paraStyle("Caption", "caption", "", "<w:i/><w:sz w:val=\"18\"/>", ""),
         paraStyle("Term", "Term", "<w:keepNext/><w:spacing w:after=\"0\"/>", "<w:b/>", ""),
@@ -925,7 +944,8 @@ func docxStyles() {
         paraStyle(
             "HorizontalRule",
             "Horizontal Rule",
-            "<w:pBdr><w:bottom w:val=\"single\" w:sz=\"6\" w:space=\"1\" w:color=\"auto\"/></w:pBdr>",
+            "<w:pBdr><w:bottom w:val=\"single\" w:sz=\"6\" w:space=\"1\" w:color=\"auto\"/>" +
+                "</w:pBdr>",
             "",
             "")
     ];
@@ -939,19 +959,28 @@ func docxStyles() {
             "<w:b/><w:sz w:val=\"" + convert.toString($sizes[$i]) + "\"/>",
             "");
     }
-    $p[] = "<w:style w:type=\"character\" w:styleId=\"Hyperlink\"><w:name w:val=\"Hyperlink\"/><w:rPr><w:color w:val=\"0563C1\"/><w:u w:val=\"single\"/></w:rPr></w:style>";
-    $p[] = "<w:style w:type=\"character\" w:styleId=\"VerbatimChar\"><w:name w:val=\"Verbatim Char\"/><w:rPr><w:rFonts w:ascii=\"Courier New\" w:hAnsi=\"Courier New\" w:cs=\"Courier New\"/><w:sz w:val=\"20\"/></w:rPr></w:style>";
-    $p[] = "<w:style w:type=\"character\" w:styleId=\"FootnoteReference\"><w:name w:val=\"footnote reference\"/><w:rPr><w:vertAlign w:val=\"superscript\"/></w:rPr></w:style>";
+    $p[] = "<w:style w:type=\"character\" w:styleId=\"Hyperlink\"><w:name w:val=\"Hyperlink\"/>" +
+        "<w:rPr><w:color w:val=\"0563C1\"/><w:u w:val=\"single\"/></w:rPr></w:style>";
+    $p[] = "<w:style w:type=\"character\" w:styleId=\"VerbatimChar\">" +
+        "<w:name w:val=\"Verbatim Char\"/><w:rPr><w:rFonts w:ascii=\"Courier New\" " +
+        "w:hAnsi=\"Courier New\" w:cs=\"Courier New\"/><w:sz w:val=\"20\"/></w:rPr></w:style>";
+    $p[] = "<w:style w:type=\"character\" w:styleId=\"FootnoteReference\">" +
+        "<w:name w:val=\"footnote reference\"/><w:rPr><w:vertAlign w:val=\"superscript\"/>" +
+        "</w:rPr></w:style>";
     $p[] = paraStyle(
         "FootnoteText",
         "footnote text",
         "<w:spacing w:after=\"0\"/>",
         "<w:sz w:val=\"20\"/>",
         "");
-    $p[] = "<w:style w:type=\"table\" w:styleId=\"TableGrid\"><w:name w:val=\"Table Grid\"/><w:tblPr><w:tblBorders>" +
-        "<w:top w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/><w:left w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>" +
-        "<w:bottom w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/><w:right w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>" +
-        "<w:insideH w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/><w:insideV w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>" +
+    $p[] = "<w:style w:type=\"table\" w:styleId=\"TableGrid\"><w:name w:val=\"Table Grid\"/>" +
+        "<w:tblPr><w:tblBorders>" +
+        "<w:top w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>" +
+        "<w:left w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>" +
+        "<w:bottom w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>" +
+        "<w:right w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>" +
+        "<w:insideH w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>" +
+        "<w:insideV w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>" +
         "</w:tblBorders></w:tblPr></w:style>";
     $p[] = "</w:styles>";
     return strings.join($p, "");

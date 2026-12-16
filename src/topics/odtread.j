@@ -103,13 +103,15 @@ def struct OdtPara {
  * @field paras {map of string to OdtPara} paragraph styles by name
  * @field texts {map of string to map of string to string} text styles by name, inheritance merged
  * @field runs {map of string to RunStyle} each text style's run formatting on its own
- * @field fonts {map of string to string} font declaration name to family, and `"fixed/<name>"` for fixed pitch
+ * @field fonts {map of string to string} font declaration name to family, and `"fixed/<name>"` for
+ *   fixed pitch
  * @field lists {map of int to int} a `text:list`'s offset to its list number
  * @field notes {map of int to int} a `text:note`'s offset to its note index
  * @field comments {map of int to int} an `office:annotation`'s offset to its comment index
  * @field inserts {list of int} inserted tracked ranges, start and end offsets in pairs, in order
  * @field deletes {map of string to string} a deletion's change id to the deleted text
- * @field media {map of string to string} a picture reference to its media name, `""` when unsupported
+ * @field media {map of string to string} a picture reference to its media name, `""` when
+ *   unsupported
  */
 def struct OdtReadContext {
     paras as map of string to OdtPara,
@@ -254,7 +256,8 @@ func odtReadParts(parts as map of string to bytes) {
     }
     if (nodeAttr($content, $croot, "text") != ODT_NS_TEXT or nodeAttr($content, $croot, "office") !=
         ODT_NS_OFFICE) {
-        fail("content.xml must bind the text and office namespaces to the prefixes \"text\" and \"office\"");
+        fail("content.xml must bind the text and office namespaces to the prefixes \"text\" and " +
+            "\"office\"");
     }
     def ctop as list of Node init childNodes($content, $croot.openEnd, $croot.innerEnd);
     def stop as list of Node init [];
@@ -1085,7 +1088,8 @@ func odtListIds(
             $style = $names[len($names) - 1];
         } elseif ($cont != "" and maps.has($byXmlId, $cont)) {
             $id = $byXmlId[$cont];
-        } elseif (nodeAttr($src, $n, "continue-numbering") == "true" and maps.has($byStyle, $style)) {
+        } elseif (nodeAttr($src, $n, "continue-numbering") == "true" and
+            maps.has($byStyle, $style)) {
             $id = $byStyle[$style];
         } else {
             $next = $next + 1;
@@ -2020,7 +2024,8 @@ func odtSkipInline(name as string, tag as string) {
  * @param src {bytes} the part
  * @param node {Node} the `text:change` element
  * @param ctx {OdtReadContext} the read context
- * @return {Inline} a `"text"` inline with change `"delete"`, or one of kind `""` when the change is not a deletion
+ * @return {Inline} a `"text"` inline with change `"delete"`, or one of kind `""` when the change is
+ *   not a deletion
  */
 func odtDeleted(src as bytes, node as Node, ctx as OdtReadContext) {
     def id as string init nodeAttr($src, $node, "change-id");
@@ -2074,7 +2079,8 @@ func odtReadTable(
         def tag as string init localName($c.name);
         if ($tag == "table-row") {
             $acc = odtReadRow($src, $c, $ctx, $depth, $idx, $acc);
-        } elseif ($tag == "table-header-rows" or $tag == "table-rows" or $tag == "table-row-group") {
+        } elseif ($tag == "table-header-rows" or $tag == "table-rows" or
+            $tag == "table-row-group") {
             def before as int init len($acc.blocks[$idx].rows);
             $acc = odtReadRows($src, $c, $ctx, $depth, 0, $idx, $acc);
             if ($tag == "table-header-rows" and $before == 0) {
@@ -2163,7 +2169,8 @@ func odtReadRows(
         def tag as string init localName($c.name);
         if ($tag == "table-row") {
             $acc = odtReadRow($src, $c, $ctx, $depth, $idx, $acc);
-        } elseif ($tag == "table-header-rows" or $tag == "table-rows" or $tag == "table-row-group") {
+        } elseif ($tag == "table-header-rows" or $tag == "table-rows" or
+            $tag == "table-row-group") {
             $acc = odtReadRows($src, $c, $ctx, $depth, $groups + 1, $idx, $acc);
         }
         $c = nextElement($src, $c.end, $node.innerEnd);

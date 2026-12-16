@@ -20,7 +20,8 @@ import "../src/docs.j" as docs;
 def dir as string init fs.makeTempDir(os.tempDir(), "docs-convert");
 defer fs.removeAll($dir);
 
-def md as string init "# Release notes\n\nVersion **0.1.0** adds:\n\n1. DOCX\n2. ODT\n3. RTF\n\n| Format | Read | Write |\n|---|---|---|\n| DOCX | yes | yes |\n";
+def md as string init "# Release notes\n\nVersion **0.1.0** adds:\n\n1. DOCX\n2. ODT\n3. RTF\n\n" +
+    "| Format | Read | Write |\n|---|---|---|\n| DOCX | yes | yes |\n";
 def d as docs.Document init docs.fromMarkdown($md);
 $d.meta.title = "Release notes";
 

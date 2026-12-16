@@ -10,7 +10,8 @@
 # the way other producers write them, not by writeOdt.
 
 /** The namespace declarations of a fixture part. */
-def const ODTT_NS as string init ' xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"' +
+def const ODTT_NS as string init ' ' +
+    'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"' +
     ' xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"' +
     ' xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"' +
     ' xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"' +
@@ -72,7 +73,11 @@ func odttPack(content as string, styles as string, extra as map of string to byt
             name: "META-INF/manifest.xml",
             data: encoding.encode(
                 "utf-8",
-                '<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text"/></manifest:manifest>')
+                '<manifest:manifest ' +
+                    'xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" ' +
+                    'manifest:version="1.3"><manifest:file-entry manifest:full-path="/" ' +
+                    'manifest:media-type="application/vnd.oasis.opendocument.text"/>' +
+                    '</manifest:manifest>')
         },
         archive.Entry{name: "content.xml", data: encoding.encode("utf-8", $content)}
     ];
@@ -128,11 +133,14 @@ func odttStyle(flags as list of string) {
 }
 
 func testReadOdtWalksMixedContentInOrder() {
-    def auto as string init '<style:style style:name="T1" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>' +
-        '<style:style style:name="T2" style:family="text"><style:text-properties fo:font-style="italic"/></style:style>';
+    def auto as string init '<style:style style:name="T1" style:family="text">' +
+        '<style:text-properties fo:font-weight="bold"/></style:style>' +
+        '<style:style style:name="T2" style:family="text">' +
+        '<style:text-properties fo:font-style="italic"/></style:style>';
     def d as Document init odttRead(
         $auto,
-        '<text:p>a<text:span text:style-name="T1">B<text:span text:style-name="T2">c</text:span></text:span>d</text:p>');
+        '<text:p>a<text:span text:style-name="T1">B<text:span text:style-name="T2">c</text:span>' +
+            '</text:span>d</text:p>');
     def xs as list of Inline init $d.blocks[0].inlines;
     testing.assertEqual(len($xs), 4);
     testing.assertEqual([$xs[0].text, $xs[1].text, $xs[2].text, $xs[3].text], ["a", "B", "c", "d"]);
@@ -143,10 +151,12 @@ func testReadOdtWalksMixedContentInOrder() {
 }
 
 func testReadOdtCollapsesWhiteSpaceAsOdfDoes() {
-    def auto as string init '<style:style style:name="T1" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>';
+    def auto as string init '<style:style style:name="T1" style:family="text">' +
+        '<style:text-properties fo:font-weight="bold"/></style:style>';
     def d as Document init odttRead(
         $auto,
-        "<text:p>\n  lead  and\n\tmore<text:s text:c=\"3\"/>x<text:tab/>y<text:line-break/>z &amp; &#233;</text:p>" +
+        "<text:p>\n  lead  and\n\tmore<text:s text:c=\"3\"/>x<text:tab/>y<text:line-break/>" +
+            "z &amp; &#233;</text:p>" +
             '<text:p>a <text:span text:style-name="T1"> b</text:span><text:s/></text:p>');
     def xs as list of Inline init $d.blocks[0].inlines;
     testing.assertEqual(len($xs), 5);
@@ -165,18 +175,33 @@ func testReadOdtCollapsesWhiteSpaceAsOdfDoes() {
 }
 
 func testReadOdtResolvesRunFormatting() {
-    def fonts as string init "<style:font-face style:name=\"Courier New\" svg:font-family=\"'Courier New'\" style:font-pitch=\"fixed\"/>" +
-        "<style:font-face style:name=\"Lib Serif\" svg:font-family=\"'Liberation Serif'\" style:font-family-generic=\"roman\"/>";
-    def auto as string init '<style:style style:name="T1" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-line-through-style="solid" fo:color="#c00000" fo:font-size="10.5pt" fo:background-color="#ffff00"/></style:style>' +
-        '<style:style style:name="T2" style:family="text"><style:text-properties style:text-position="super 58%"/></style:style>' +
-        '<style:style style:name="T3" style:family="text"><style:text-properties style:text-position="-33% 58%"/></style:style>' +
-        '<style:style style:name="T4" style:family="text"><style:text-properties style:font-name="Courier New"/></style:style>' +
-        '<style:style style:name="T5" style:family="text" style:parent-style-name="Emphasis"><style:text-properties style:font-name="Lib Serif"/></style:style>' +
-        '<style:style style:name="T6" style:family="text"><style:text-properties fo:font-weight="normal" style:text-underline-style="none"/></style:style>';
-    def named as string init '<style:style style:name="Emphasis" style:family="text"><style:text-properties fo:font-style="italic" fo:font-weight="700"/></style:style>';
-    def body as string init '<text:p><text:span text:style-name="T1">a</text:span><text:span text:style-name="T2">b</text:span>' +
-        '<text:span text:style-name="T3">c</text:span><text:span text:style-name="T4">d</text:span>' +
-        '<text:span text:style-name="T5">e<text:span text:style-name="T6">f</text:span></text:span></text:p>';
+    def fonts as string init "<style:font-face style:name=\"Courier New\" " +
+        "svg:font-family=\"'Courier New'\" style:font-pitch=\"fixed\"/>" +
+        "<style:font-face style:name=\"Lib Serif\" svg:font-family=\"'Liberation Serif'\" " +
+        "style:font-family-generic=\"roman\"/>";
+    def auto as string init '<style:style style:name="T1" style:family="text">' +
+        '<style:text-properties style:text-underline-style="solid" ' +
+        'style:text-line-through-style="solid" fo:color="#c00000" fo:font-size="10.5pt" ' +
+        'fo:background-color="#ffff00"/></style:style>' +
+        '<style:style style:name="T2" style:family="text">' +
+        '<style:text-properties style:text-position="super 58%"/></style:style>' +
+        '<style:style style:name="T3" style:family="text">' +
+        '<style:text-properties style:text-position="-33% 58%"/></style:style>' +
+        '<style:style style:name="T4" style:family="text">' +
+        '<style:text-properties style:font-name="Courier New"/></style:style>' +
+        '<style:style style:name="T5" style:family="text" style:parent-style-name="Emphasis">' +
+        '<style:text-properties style:font-name="Lib Serif"/></style:style>' +
+        '<style:style style:name="T6" style:family="text">' +
+        '<style:text-properties fo:font-weight="normal" style:text-underline-style="none"/>' +
+        '</style:style>';
+    def named as string init '<style:style style:name="Emphasis" style:family="text">' +
+        '<style:text-properties fo:font-style="italic" fo:font-weight="700"/></style:style>';
+    def body as string init '<text:p><text:span text:style-name="T1">a</text:span>' +
+        '<text:span text:style-name="T2">b</text:span>' +
+        '<text:span text:style-name="T3">c</text:span><text:span text:style-name="T4">' +
+        'd</text:span>' +
+        '<text:span text:style-name="T5">e<text:span text:style-name="T6">f</text:span>' +
+        '</text:span></text:p>';
     def d as Document init readOdt(odttPack(
         odttContent($fonts, $auto, $body),
         odttStyles($named, "", ""),
@@ -203,20 +228,36 @@ func testReadOdtResolvesRunFormatting() {
 
 func testReadOdtParagraphRolesAndDirectFormatting() {
     def named as string init '<style:style style:name="Standard" style:family="paragraph"/>' +
-        '<style:style style:name="Heading" style:family="paragraph" style:parent-style-name="Standard"><style:text-properties fo:font-weight="bold"/></style:style>' +
-        '<style:style style:name="Heading_20_2" style:display-name="Heading 2" style:family="paragraph" style:parent-style-name="Heading"/>' +
-        '<style:style style:name="Title" style:family="paragraph" style:parent-style-name="Heading"><style:paragraph-properties fo:text-align="center"/></style:style>' +
-        '<style:style style:name="Quotations" style:family="paragraph" style:parent-style-name="Standard"/>' +
-        '<style:style style:name="Preformatted_20_Text" style:family="paragraph" style:parent-style-name="Standard"/>' +
-        '<style:style style:name="Caption" style:family="paragraph" style:parent-style-name="Standard"/>' +
-        '<style:style style:name="Figure" style:family="paragraph" style:parent-style-name="Caption"/>' +
+        '<style:style style:name="Heading" style:family="paragraph" ' +
+        'style:parent-style-name="Standard"><style:text-properties fo:font-weight="bold"/>' +
+        '</style:style>' +
+        '<style:style style:name="Heading_20_2" style:display-name="Heading 2" ' +
+        'style:family="paragraph" style:parent-style-name="Heading"/>' +
+        '<style:style style:name="Title" style:family="paragraph" ' +
+        'style:parent-style-name="Heading"><style:paragraph-properties fo:text-align="center"/>' +
+        '</style:style>' +
+        '<style:style style:name="Quotations" style:family="paragraph" ' +
+        'style:parent-style-name="Standard"/>' +
+        '<style:style style:name="Preformatted_20_Text" style:family="paragraph" ' +
+        'style:parent-style-name="Standard"/>' +
+        '<style:style style:name="Caption" style:family="paragraph" ' +
+        'style:parent-style-name="Standard"/>' +
+        '<style:style style:name="Figure" style:family="paragraph" ' +
+        'style:parent-style-name="Caption"/>' +
         '<style:style style:name="List_20_Heading" style:family="paragraph"/>' +
-        '<style:style style:name="Mein_20_Absatz" style:display-name="List Contents" style:family="paragraph"/>' +
+        '<style:style style:name="Mein_20_Absatz" style:display-name="List Contents" ' +
+        'style:family="paragraph"/>' +
         '<style:style style:name="Horizontal_20_Line" style:family="paragraph"/>' +
         '<style:style style:name="Subtitle" style:family="paragraph"/>' +
-        '<style:style style:name="Centered" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="end"/></style:style>';
-    def auto as string init '<style:style style:name="P1" style:family="paragraph" style:parent-style-name="Heading_20_2"><style:paragraph-properties fo:text-align="center"/></style:style>' +
-        '<style:style style:name="P2" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="justify"/><style:text-properties fo:font-weight="bold"/></style:style>';
+        '<style:style style:name="Centered" style:family="paragraph" ' +
+        'style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="end"/>' +
+        '</style:style>';
+    def auto as string init '<style:style style:name="P1" style:family="paragraph" ' +
+        'style:parent-style-name="Heading_20_2">' +
+        '<style:paragraph-properties fo:text-align="center"/></style:style>' +
+        '<style:style style:name="P2" style:family="paragraph" ' +
+        'style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="justify"/>' +
+        '<style:text-properties fo:font-weight="bold"/></style:style>';
     def body as string init '<text:h text:style-name="P1" text:outline-level="3">H</text:h>' +
         '<text:p text:style-name="Heading_20_2">h2</text:p>' +
         '<text:h text:style-name="Title" text:outline-level="1">T</text:h>' +
@@ -261,11 +302,14 @@ func testReadOdtParagraphRolesAndDirectFormatting() {
 }
 
 func testReadOdtPageBreaksFromParagraphStyles() {
-    def auto as string init '<style:style style:name="PB" style:family="paragraph"><style:paragraph-properties fo:break-before="page"/></style:style>' +
-        '<style:style style:name="PA" style:family="paragraph"><style:paragraph-properties fo:break-after="page"/></style:style>';
+    def auto as string init '<style:style style:name="PB" style:family="paragraph">' +
+        '<style:paragraph-properties fo:break-before="page"/></style:style>' +
+        '<style:style style:name="PA" style:family="paragraph">' +
+        '<style:paragraph-properties fo:break-after="page"/></style:style>';
     def d as Document init odttRead(
         $auto,
-        '<text:p>one</text:p><text:p text:style-name="PB"/><text:p text:style-name="PA">two</text:p>' +
+        '<text:p>one</text:p><text:p text:style-name="PB"/><text:p text:style-name="PA">' +
+            'two</text:p>' +
             '<text:p text:style-name="PB">three</text:p>');
     def kinds as list of string init [];
     for (def b in $d.blocks) {
@@ -278,19 +322,28 @@ func testReadOdtPageBreaksFromParagraphStyles() {
 }
 
 func testReadOdtListsNestingFormatsAndContinuation() {
-    def auto as string init '<text:list-style style:name="L1"><text:list-level-style-number text:level="1" style:num-format="a" text:start-value="4"/>' +
+    def auto as string init '<text:list-style style:name="L1">' +
+        '<text:list-level-style-number text:level="1" style:num-format="a" text:start-value="4"/>' +
         '<text:list-level-style-number text:level="2" style:num-format="1"/></text:list-style>' +
-        '<text:list-style style:name="L2"><text:list-level-style-bullet text:level="1" text:bullet-char="•"/></text:list-style>' +
-        '<text:list-style style:name="L3"><text:list-level-style-number text:level="1" style:num-format="I"/></text:list-style>';
+        '<text:list-style style:name="L2"><text:list-level-style-bullet text:level="1" ' +
+        'text:bullet-char="•"/></text:list-style>' +
+        '<text:list-style style:name="L3"><text:list-level-style-number text:level="1" ' +
+        'style:num-format="I"/></text:list-style>';
     def body as string init '<text:list text:style-name="L1"><text:list-item><text:p>a</text:p>' +
-        '<text:list><text:list-item><text:p>a1</text:p></text:list-item></text:list></text:list-item>' +
+        '<text:list><text:list-item><text:p>a1</text:p></text:list-item></text:list>' +
+        '</text:list-item>' +
         '<text:list-header><text:p>hdr</text:p></text:list-header></text:list>' +
         '<text:p>between</text:p>' +
-        '<text:list text:style-name="L1" text:continue-numbering="true"><text:list-item><text:p>b</text:p></text:list-item></text:list>' +
-        '<text:list text:style-name="L2" xml:id="list9"><text:list-item><text:p>c</text:p></text:list-item></text:list>' +
-        '<text:list text:style-name="L1"><text:list-item><text:p>d</text:p></text:list-item></text:list>' +
-        '<text:list text:style-name="L2" text:continue-list="list9"><text:list-item><text:h text:outline-level="2">e</text:h></text:list-item></text:list>' +
-        '<text:list text:style-name="L3"><text:list-item><text:list><text:list-item><text:p>deep</text:p></text:list-item></text:list></text:list-item></text:list>' +
+        '<text:list text:style-name="L1" text:continue-numbering="true"><text:list-item><text:p>' +
+        'b</text:p></text:list-item></text:list>' +
+        '<text:list text:style-name="L2" xml:id="list9"><text:list-item><text:p>c</text:p>' +
+        '</text:list-item></text:list>' +
+        '<text:list text:style-name="L1"><text:list-item><text:p>d</text:p></text:list-item>' +
+        '</text:list>' +
+        '<text:list text:style-name="L2" text:continue-list="list9"><text:list-item>' +
+        '<text:h text:outline-level="2">e</text:h></text:list-item></text:list>' +
+        '<text:list text:style-name="L3"><text:list-item><text:list><text:list-item><text:p>' +
+        'deep</text:p></text:list-item></text:list></text:list-item></text:list>' +
         '<text:list><text:list-item><text:p>nostyle</text:p></text:list-item></text:list>';
     def d as Document init odttRead($auto, $body);
     def got as list of string init [];
@@ -326,17 +379,23 @@ func testReadOdtListsNestingFormatsAndContinuation() {
 
 func testReadOdtTablesWithHeaderSpansAndNesting() {
     def cellOf as string init '<table:table-cell office:value-type="string"><text:p>';
-    def body as string init '<table:table table:name="T"><table:table-column table:number-columns-repeated="3"/>' +
+    def body as string init '<table:table table:name="T">' +
+        '<table:table-column table:number-columns-repeated="3"/>' +
         '<table:table-header-rows><table:table-row>' + $cellOf + 'A</text:p></table:table-cell>' +
         $cellOf + 'B</text:p></table:table-cell>' +
         $cellOf + 'C</text:p></table:table-cell></table:table-row></table:table-header-rows>' +
-        '<table:table-row><table:table-cell table:number-columns-spanned="2"><text:p>wide</text:p></table:table-cell><table:covered-table-cell/>' +
-        '<table:table-cell table:number-rows-spanned="2"><text:p>tall</text:p></table:table-cell></table:table-row>' +
-        '<table:table-rows><table:table-row><table:table-cell table:number-columns-repeated="2"><text:p>r</text:p></table:table-cell>' +
+        '<table:table-row><table:table-cell table:number-columns-spanned="2"><text:p>' +
+        'wide</text:p></table:table-cell><table:covered-table-cell/>' +
+        '<table:table-cell table:number-rows-spanned="2"><text:p>tall</text:p></table:table-cell>' +
+        '</table:table-row>' +
+        '<table:table-rows><table:table-row><table:table-cell table:number-columns-repeated="2">' +
+        '<text:p>r</text:p></table:table-cell>' +
         '<table:covered-table-cell/></table:table-row></table:table-rows>' +
-        '<table:table-row><table:table-cell table:number-columns-spanned="3"><table:table><table:table-row>' +
+        '<table:table-row><table:table-cell table:number-columns-spanned="3"><table:table>' +
+        '<table:table-row>' +
         $cellOf +
-        'inner</text:p></table:table-cell></table:table-row></table:table></table:table-cell><table:covered-table-cell table:number-columns-repeated="2"/></table:table-row>' +
+        'inner</text:p></table:table-cell></table:table-row></table:table></table:table-cell>' +
+        '<table:covered-table-cell table:number-columns-repeated="2"/></table:table-row>' +
         '</table:table>';
     def d as Document init odttRead("", $body);
     testing.assertEqual(len($d.blocks), 1);
@@ -355,11 +414,16 @@ func testReadOdtTablesWithHeaderSpansAndNesting() {
 }
 
 func testReadOdtNotesAndComments() {
-    def body as string init '<text:p>Claim<text:note text:id="ftn1" text:note-class="footnote"><text:note-citation>1</text:note-citation>' +
-        '<text:note-body><text:p>Source one.</text:p><text:p>More.</text:p></text:note-body></text:note> and' +
-        '<text:note text:id="edn1" text:note-class="endnote"><text:note-citation>i</text:note-citation><text:note-body><text:p>End.</text:p></text:note-body></text:note>' +
-        '<office:annotation office:name="c1"><dc:creator>Ada</dc:creator><dc:date>2026-12-01T10:00:00</dc:date>' +
-        '<text:p>First</text:p><text:p>second</text:p></office:annotation>marked<office:annotation-end office:name="c1"/> text.</text:p>';
+    def body as string init '<text:p>Claim<text:note text:id="ftn1" text:note-class="footnote">' +
+        '<text:note-citation>1</text:note-citation>' +
+        '<text:note-body><text:p>Source one.</text:p><text:p>More.</text:p></text:note-body>' +
+        '</text:note> and' +
+        '<text:note text:id="edn1" text:note-class="endnote"><text:note-citation>' +
+        'i</text:note-citation><text:note-body><text:p>End.</text:p></text:note-body></text:note>' +
+        '<office:annotation office:name="c1"><dc:creator>Ada</dc:creator><dc:date>' +
+        '2026-12-01T10:00:00</dc:date>' +
+        '<text:p>First</text:p><text:p>second</text:p></office:annotation>' +
+        'marked<office:annotation-end office:name="c1"/> text.</text:p>';
     def d as Document init odttRead("", $body);
     def xs as list of Inline init $d.blocks[0].inlines;
     def kinds as list of string init [];
@@ -391,15 +455,23 @@ func testReadOdtNotesAndComments() {
 
 func testReadOdtTrackedChanges() {
     def body as string init '<text:tracked-changes>' +
-        '<text:changed-region text:id="ct1"><text:insertion><office:change-info><dc:creator>A</dc:creator></office:change-info></text:insertion></text:changed-region>' +
-        '<text:changed-region text:id="ct2"><text:deletion><office:change-info><dc:creator>A</dc:creator></office:change-info>' +
-        '<text:p>gone  text</text:p><text:p>and more</text:p></text:deletion></text:changed-region>' +
-        '<text:changed-region text:id="ct3"><text:format-change><office:change-info/></text:format-change></text:changed-region>' +
-        '<text:changed-region text:id="ct4"><text:insertion><office:change-info/></text:insertion></text:changed-region>' +
+        '<text:changed-region text:id="ct1"><text:insertion><office:change-info><dc:creator>' +
+        'A</dc:creator></office:change-info></text:insertion></text:changed-region>' +
+        '<text:changed-region text:id="ct2"><text:deletion><office:change-info><dc:creator>' +
+        'A</dc:creator></office:change-info>' +
+        '<text:p>gone  text</text:p><text:p>and more</text:p></text:deletion>' +
+        '</text:changed-region>' +
+        '<text:changed-region text:id="ct3"><text:format-change><office:change-info/>' +
+        '</text:format-change></text:changed-region>' +
+        '<text:changed-region text:id="ct4"><text:insertion><office:change-info/>' +
+        '</text:insertion></text:changed-region>' +
         '</text:tracked-changes>' +
-        '<text:p>keep <text:change-start text:change-id="ct1"/>new<text:change-end text:change-id="ct1"/> old<text:change text:change-id="ct2"/>' +
-        '<text:change-start text:change-id="ct3"/>fmt<text:change-end text:change-id="ct3"/></text:p>' +
-        '<text:p><text:change-start text:change-id="ct4"/>across</text:p><text:p>paras<text:change-end text:change-id="ct4"/> after</text:p>';
+        '<text:p>keep <text:change-start text:change-id="ct1"/>' +
+        'new<text:change-end text:change-id="ct1"/> old<text:change text:change-id="ct2"/>' +
+        '<text:change-start text:change-id="ct3"/>fmt<text:change-end text:change-id="ct3"/>' +
+        '</text:p>' +
+        '<text:p><text:change-start text:change-id="ct4"/>across</text:p><text:p>' +
+        'paras<text:change-end text:change-id="ct4"/> after</text:p>';
     def d as Document init odttRead("", $body);
     def xs as list of Inline init $d.blocks[0].inlines;
     def got as list of string init [];
@@ -418,12 +490,18 @@ func testReadOdtTrackedChanges() {
 
 func testReadOdtPictures() {
     def png as bytes init images.encode("png", images.create(4, 3));
-    def body as string init '<text:p><draw:frame draw:name="i1" text:anchor-type="as-char" svg:width="2.54cm" svg:height="1in">' +
-        '<draw:image xlink:href="Pictures/a.png" xlink:type="simple"/><svg:title>Logo</svg:title></draw:frame>' +
-        '<draw:a xlink:type="simple" xlink:href="https://example.org/"><draw:frame text:anchor-type="as-char">' +
-        '<draw:image xlink:href="Pictures/a.png"/><svg:desc>Again</svg:desc></draw:frame></draw:a>' +
-        '<draw:frame svg:width="1cm" svg:height="1cm"><draw:image xlink:href="Pictures/b.svg"/></draw:frame>' +
-        '<draw:frame svg:width="1cm" svg:height="1cm"><draw:image xlink:href="Other/a.png"/></draw:frame></text:p>';
+    def body as string init '<text:p><draw:frame draw:name="i1" text:anchor-type="as-char" ' +
+        'svg:width="2.54cm" svg:height="1in">' +
+        '<draw:image xlink:href="Pictures/a.png" xlink:type="simple"/><svg:title>Logo</svg:title>' +
+        '</draw:frame>' +
+        '<draw:a xlink:type="simple" xlink:href="https://example.org/">' +
+        '<draw:frame text:anchor-type="as-char">' +
+        '<draw:image xlink:href="Pictures/a.png"/><svg:desc>Again</svg:desc></draw:frame>' +
+        '</draw:a>' +
+        '<draw:frame svg:width="1cm" svg:height="1cm"><draw:image xlink:href="Pictures/b.svg"/>' +
+        '</draw:frame>' +
+        '<draw:frame svg:width="1cm" svg:height="1cm"><draw:image xlink:href="Other/a.png"/>' +
+        '</draw:frame></text:p>';
     def d as Document init readOdt(odttPack(
         odttContent("", "", $body),
         "",
@@ -452,19 +530,30 @@ func testReadOdtPictures() {
 
 func testReadOdtHeaderFooterPageAndMeta() {
     def named as string init '<style:style style:name="Header" style:family="paragraph"/>';
-    def auto as string init '<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="8.5in" fo:page-height="279.4mm"' +
-        ' fo:margin-top="2cm" fo:margin-bottom="72pt" fo:margin-left="1in" fo:margin-right="0.5in"/></style:page-layout>' +
-        '<style:style style:name="MP1" style:family="paragraph" style:parent-style-name="Header"><style:paragraph-properties fo:text-align="center"/></style:style>';
-    def masters as string init '<style:master-page style:name="Other" style:page-layout-name="none"><style:header><text:p>wrong</text:p></style:header></style:master-page>' +
-        '<style:master-page style:name="Standard" style:page-layout-name="pm1"><style:header><text:p text:style-name="MP1">Top</text:p>' +
-        '<text:list text:style-name="LH"><text:list-item><text:p>item</text:p></text:list-item></text:list></style:header>' +
+    def auto as string init '<style:page-layout style:name="pm1">' +
+        '<style:page-layout-properties fo:page-width="8.5in" fo:page-height="279.4mm"' +
+        ' fo:margin-top="2cm" fo:margin-bottom="72pt" fo:margin-left="1in" ' +
+        'fo:margin-right="0.5in"/></style:page-layout>' +
+        '<style:style style:name="MP1" style:family="paragraph" style:parent-style-name="Header">' +
+        '<style:paragraph-properties fo:text-align="center"/></style:style>';
+    def masters as string init '<style:master-page style:name="Other" ' +
+        'style:page-layout-name="none"><style:header><text:p>wrong</text:p></style:header>' +
+        '</style:master-page>' +
+        '<style:master-page style:name="Standard" style:page-layout-name="pm1"><style:header>' +
+        '<text:p text:style-name="MP1">Top</text:p>' +
+        '<text:list text:style-name="LH"><text:list-item><text:p>item</text:p></text:list-item>' +
+        '</text:list></style:header>' +
         '<style:header-left style:display="false"><text:p>left</text:p></style:header-left>' +
-        '<style:footer><text:p>Page <text:page-number text:select-page="current">3</text:page-number></text:p></style:footer></style:master-page>';
+        '<style:footer><text:p>Page <text:page-number text:select-page="current">' +
+        '3</text:page-number></text:p></style:footer></style:master-page>';
     def meta as string init '<?xml version="1.0" encoding="UTF-8"?><office:document-meta' +
         ODTT_NS + ' office:version="1.3"><office:meta>' +
-        '<meta:generator>x</meta:generator><dc:title>The title</dc:title><dc:subject>Subj</dc:subject><dc:description>Desc</dc:description>' +
-        '<meta:keyword>one</meta:keyword><meta:keyword>two</meta:keyword><meta:initial-creator>Ada</meta:initial-creator><dc:creator>Bob</dc:creator>' +
-        '<meta:creation-date>2026-01-02T03:04:05</meta:creation-date><dc:date>2026-02-03T04:05:06</dc:date><dc:language>de-AT</dc:language>' +
+        '<meta:generator>x</meta:generator><dc:title>The title</dc:title><dc:subject>' +
+        'Subj</dc:subject><dc:description>Desc</dc:description>' +
+        '<meta:keyword>one</meta:keyword><meta:keyword>two</meta:keyword><meta:initial-creator>' +
+        'Ada</meta:initial-creator><dc:creator>Bob</dc:creator>' +
+        '<meta:creation-date>2026-01-02T03:04:05</meta:creation-date><dc:date>' +
+        '2026-02-03T04:05:06</dc:date><dc:language>de-AT</dc:language>' +
         '</office:meta></office:document-meta>';
     def d as Document init readOdt(odttPack(
         odttContent("", "", "<text:p>body</text:p>"),
@@ -512,11 +601,17 @@ func testReadOdtHeaderFooterPageAndMeta() {
 }
 
 func testReadOdtUnwrapsSectionsAndSkipsMarkers() {
-    def body as string init '<text:sequence-decls><text:sequence-decl text:display-outline-level="0" text:name="Table"/></text:sequence-decls>' +
-        '<text:section text:name="S1"><text:p>in<text:bookmark text:name="b"/> section<text:soft-page-break/></text:p>' +
-        '<text:section text:name="S2"><text:p>deeper <text:bookmark-start text:name="x"/>still<text:bookmark-end text:name="x"/></text:p></text:section></text:section>' +
-        '<text:soft-page-break/><text:p>after <text:a xlink:type="simple" xlink:href="#b">jump</text:a><!-- note --></text:p>' +
-        '<text:table-of-content><text:table-of-content-source/><text:index-body><text:index-title><text:p>Contents</text:p></text:index-title>' +
+    def body as string init '<text:sequence-decls>' +
+        '<text:sequence-decl text:display-outline-level="0" text:name="Table"/>' +
+        '</text:sequence-decls>' +
+        '<text:section text:name="S1"><text:p>in<text:bookmark text:name="b"/>' +
+        ' section<text:soft-page-break/></text:p>' +
+        '<text:section text:name="S2"><text:p>deeper <text:bookmark-start text:name="x"/>' +
+        'still<text:bookmark-end text:name="x"/></text:p></text:section></text:section>' +
+        '<text:soft-page-break/><text:p>after <text:a xlink:type="simple" xlink:href="#b">' +
+        'jump</text:a><!-- note --></text:p>' +
+        '<text:table-of-content><text:table-of-content-source/><text:index-body>' +
+        '<text:index-title><text:p>Contents</text:p></text:index-title>' +
         '<text:p>entry</text:p></text:index-body></text:table-of-content>';
     def d as Document init odttRead("", $body);
     testing.assertEqual(plainText($d), "in section\ndeeper still\nafter jump\nContents\nentry");
@@ -563,12 +658,18 @@ func testReadOdtRefusesMalformedContent() {
         odttContent(
             "",
             "",
-            '<table:table><table:table-row><table:table-cell table:number-columns-spanned="0"><text:p/></table:table-cell></table:table-row></table:table>'),
+            '<table:table><table:table-row><table:table-cell table:number-columns-spanned="0">' +
+                '<text:p/></table:table-cell></table:table-row></table:table>'),
         odttContent(
             "",
-            '<style:style style:name="P1" style:family="paragraph"><style:paragraph-properties fo:text-align="middle"/></style:style>',
+            '<style:style style:name="P1" style:family="paragraph">' +
+                '<style:paragraph-properties fo:text-align="middle"/></style:style>',
             "<text:p/>"),
-        '<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:t="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:text><t:p>x</t:p></office:text></office:body></office:document-content>',
+        '<office:document-content ' +
+            'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" ' +
+            'xmlns:t="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:text>' +
+            '<t:p>' +
+            'x</t:p></office:text></office:body></office:document-content>',
         '<office:document-styles' + ODTT_NS + '/>',
         odttContent("", "", "") + "x",
         '<office:document-content' + ODTT_NS +
@@ -579,7 +680,8 @@ func testReadOdtRefusesMalformedContent() {
     }
     def badStyles as string init odttStyles(
         "",
-        '<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="wide"/></style:page-layout>',
+        '<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="wide"/>' +
+            '</style:page-layout>',
         '<style:master-page style:name="Standard" style:page-layout-name="pm1"/>');
     testing.assertThrowsArgs(
         "readOdt",
@@ -605,13 +707,15 @@ func testReadOdtCapsAreLimits() {
     def spaces as string init '<text:p>a<text:s text:c="' + convert.toString(ODT_MAX_SPACES + 1) +
         '"/></text:p>';
     testing.assertThrowsArgs("readOdt", [odttPack(odttContent("", "", $spaces), "", {})], "limit");
-    def cycle as string init '<style:style style:name="A" style:family="paragraph" style:parent-style-name="B"/>' +
+    def cycle as string init '<style:style style:name="A" style:family="paragraph" ' +
+        'style:parent-style-name="B"/>' +
         '<style:style style:name="B" style:family="paragraph" style:parent-style-name="A"/>';
     testing.assertThrowsArgs(
         "readOdt",
         [odttPack(odttContent("", $cycle, "<text:p/>"), "", {})],
         "limit");
-    def wideRow as string init '<table:table><table:table-row><table:table-cell table:number-columns-repeated="' +
+    def wideRow as string init '<table:table><table:table-row>' +
+        '<table:table-cell table:number-columns-repeated="' +
         convert.toString(ODT_MAX_CELLS + 1) +
         '"><text:p/></table:table-cell></table:table-row></table:table>';
     testing.assertThrowsArgs("readOdt", [odttPack(odttContent("", "", $wideRow), "", {})], "limit");
@@ -768,22 +872,28 @@ func odttTable(rows as string) {
 
 # S1: a span past MAX_SPAN is refused.
 func testReadOdtSpansPastTheCap() {
-    def wide as string init odttTable('<table:table-row><table:table-cell table:number-columns-spanned="' +
+    def wide as string init odttTable('<table:table-row>' +
+        '<table:table-cell table:number-columns-spanned="' +
         convert.toString(MAX_SPAN + 1) + '"><text:p/></table:table-cell></table:table-row>');
     testing.assertEqual(odttKind("", $wide), "limit");
-    def tall as string init odttTable('<table:table-row><table:table-cell table:number-rows-spanned="999999999"><text:p/></table:table-cell></table:table-row>');
+    def tall as string init odttTable('<table:table-row>' +
+        '<table:table-cell table:number-rows-spanned="999999999"><text:p/></table:table-cell>' +
+        '</table:table-row>');
     testing.assertEqual(odttKind("", $tall), "limit");
 }
 
 # S2: rows times cells, repeats multiplied, over every table of the document,
 # counted before a row is built.
 func testReadOdtRepeatedRowsAndCellsAreCountedFirst() {
-    def grid as string init odttTable('<table:table-row table:number-rows-repeated="20000"><table:table-cell table:number-columns-repeated="1000"/></table:table-row>');
+    def grid as string init odttTable('<table:table-row table:number-rows-repeated="20000">' +
+        '<table:table-cell table:number-columns-repeated="1000"/></table:table-row>');
     testing.assertEqual(odttKind("", $grid), "limit");
     def half as string init odttTable('<table:table-row table:number-rows-repeated="' +
         convert.toString(MAX_CELLS // 2 + 1) + '"><table:table-cell/></table:table-row>');
     testing.assertEqual(odttKind("", $half + $half), "limit");
-    def columns as string init odttTable('<table:table-column table:number-columns-repeated="999999999"/><table:table-row><table:table-cell/></table:table-row>');
+    def columns as string init odttTable('<table:table-column ' +
+        'table:number-columns-repeated="999999999"/><table:table-row><table:table-cell/>' +
+        '</table:table-row>');
     testing.assertEqual(odttKind("", $columns), "limit");
 }
 
@@ -805,13 +915,15 @@ func testReadOdtBlocksAreCountedOverTheDocument() {
 # B5: what the model cannot hold is refused at read time; what a real file
 # may legitimately write differently is normalised.
 func testReadOdtRefusesValuesNoWriterTakes() {
-    def big as string init '<style:style style:name="T1" style:family="text"><style:text-properties fo:font-size="2000pt"/></style:style>';
+    def big as string init '<style:style style:name="T1" style:family="text">' +
+        '<style:text-properties fo:font-size="2000pt"/></style:style>';
     testing.assertEqual(
         odttKind($big, '<text:p><text:span text:style-name="T1">x</text:span></text:p>'),
         ERROR_KIND);
     def styles as string init odttStyles(
         "",
-        '<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="0cm"/></style:page-layout>',
+        '<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="0cm"/>' +
+            '</style:page-layout>',
         '<style:master-page style:name="Standard" style:page-layout-name="pm1"/>');
     testing.assertThrowsArgs(
         "readOdt",
@@ -820,12 +932,17 @@ func testReadOdtRefusesValuesNoWriterTakes() {
 }
 
 func testReadOdtNormalisesWhatFilesWriteDifferently() {
-    def auto as string init '<style:style style:name="T1" style:family="text"><style:text-properties style:font-name="A;B" fo:font-size="0.5pt"/></style:style>';
+    def auto as string init '<style:style style:name="T1" style:family="text">' +
+        '<style:text-properties style:font-name="A;B" fo:font-size="0.5pt"/></style:style>';
     def body as string init '<text:p><text:span text:style-name="T1">f</text:span>' +
         '<text:a xlink:href="#a&quot;b">l</text:a>' +
-        '<text:note><text:note-body><text:p>outer<text:note><text:note-body><text:p>inner</text:p></text:note-body></text:note></text:p></text:note-body></text:note></text:p>' +
-        odttTable('<table:table-row><table:table-cell table:number-rows-spanned="3"><text:p>a</text:p></table:table-cell></table:table-row>' +
-        '<table:table-row/><table:table-row><table:table-cell><text:p>b</text:p></table:table-cell></table:table-row>');
+        '<text:note><text:note-body><text:p>outer<text:note><text:note-body><text:p>' +
+        'inner</text:p></text:note-body></text:note></text:p></text:note-body></text:note>' +
+        '</text:p>' +
+        odttTable('<table:table-row><table:table-cell table:number-rows-spanned="3"><text:p>' +
+        'a</text:p></table:table-cell></table:table-row>' +
+        '<table:table-row/><table:table-row><table:table-cell><text:p>b</text:p>' +
+        '</table:table-cell></table:table-row>');
     def d as Document init odttRead($auto, $body);
     testing.assertEqual($d.blocks[0].inlines[0].style.font, "AB");
     testing.assertEqual($d.blocks[0].inlines[0].style.size, 2);
@@ -839,7 +956,9 @@ func testReadOdtNormalisesWhatFilesWriteDifferently() {
     def t as Block init $d.blocks[1];
     testing.assertEqual(len($t.rows), 3);
     testing.assertEqual($t.rows[0].cells[0].rowspan, 3);
-    def short as string init odttTable('<table:table-row><table:table-cell table:number-rows-spanned="5"><text:p/></table:table-cell></table:table-row><table:table-row/>');
+    def short as string init odttTable('<table:table-row>' +
+        '<table:table-cell table:number-rows-spanned="5"><text:p/></table:table-cell>' +
+        '</table:table-row><table:table-row/>');
     def e as Document init odttRead("", $short + odttTable("<table:table-row/>"));
     testing.assertEqual($e.blocks[0].rows[0].cells[0].rowspan, 2);
     testing.assertEqual(len($e.blocks[0].rows[1].cells), 0);
@@ -852,12 +971,14 @@ func testReadOdtNormalisesWhatFilesWriteDifferently() {
 func testReadOdtPageMarginsAndDates() {
     def styles as string init odttStyles(
         "",
-        '<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="10cm" fo:page-height="10cm" fo:margin-left="-1cm"/></style:page-layout>',
+        '<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="10cm" ' +
+            'fo:page-height="10cm" fo:margin-left="-1cm"/></style:page-layout>',
         '<style:master-page style:name="Standard" style:page-layout-name="pm1"/>');
     def meta as bytes init encoding.encode(
         "utf-8",
         '<office:document-meta' + ODTT_NS +
-            '><office:meta><meta:creation-date>yesterday</meta:creation-date><dc:date>2026-12-01T10:00:00</dc:date></office:meta></office:document-meta>');
+            '><office:meta><meta:creation-date>yesterday</meta:creation-date><dc:date>' +
+            '2026-12-01T10:00:00</dc:date></office:meta></office:document-meta>');
     def d as Document init readOdt(odttPack(
         odttContent("", "", "<text:p/>"),
         $styles,
@@ -867,7 +988,8 @@ func testReadOdtPageMarginsAndDates() {
     testing.assertEqual($d.meta.modified, "2026-12-01T10:00:00");
     def tight as string init odttStyles(
         "",
-        '<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="2cm" fo:margin-left="1cm" fo:margin-right="1cm"/></style:page-layout>',
+        '<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="2cm" ' +
+            'fo:margin-left="1cm" fo:margin-right="1cm"/></style:page-layout>',
         '<style:master-page style:name="Standard" style:page-layout-name="pm1"/>');
     testing.assertThrowsArgs(
         "readOdt",
