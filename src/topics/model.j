@@ -213,6 +213,29 @@ export def struct Page {
 };
 
 /**
+ * The document's fonts: what text is set in when a run names no font of its
+ * own. `""` leaves a role to the writer, which names its own default.
+ *
+ * | | DOCX | ODT | RTF |
+ * |---|---|---|---|
+ * | `body` `""` | Calibri | the application's | Calibri |
+ * | `heading` `""` | the body font | the body font | the body font |
+ * | `code` `""` | Courier New | Liberation Mono | Courier New |
+ *
+ * A reader gives the fonts the file names, and `heading` `""` when it is the
+ * body font.
+ *
+ * @field body {string} body text: the default of every paragraph
+ * @field heading {string} headings, title and subtitle
+ * @field code {string} code paragraphs and code runs
+ */
+export def struct Fonts {
+    body as string,
+    heading as string,
+    code as string
+};
+
+/**
  * A word-processing document: one section of blocks with its page, header and
  * footer, and the lists, notes, pictures and comments the blocks refer to.
  *
@@ -225,6 +248,7 @@ export def struct Page {
  * @field comments {list of Comment} comments, as read
  * @field meta {Meta} document properties
  * @field page {Page} page size and margins
+ * @field fonts {Fonts} the fonts text is set in when a run names none
  */
 export def struct Document {
     blocks as list of Block,
@@ -235,7 +259,8 @@ export def struct Document {
     footer as list of Block,
     comments as list of Comment,
     meta as Meta,
-    page as Page
+    page as Page,
+    fonts as Fonts
 };
 
 /**
@@ -594,6 +619,20 @@ export func emptyMeta() as Meta {
 }
 
 /**
+ * The document's fonts.
+ *
+ * @param body {string} body text, `""` for the writer's default
+ * @param heading {string} headings, title and subtitle, `""` for the body font
+ * @param code {string} code paragraphs and runs, `""` for the writer's default
+ * @return {Fonts} the fonts
+ * @example
+ *   $d.fonts = docs.fonts("Arial", "Times New Roman", "Courier New");
+ */
+export func fonts(body as string, heading as string, code as string) as Fonts {
+    return Fonts{body: $body, heading: $heading, code: $code};
+}
+
+/**
  * An A4 page with 2.5 cm (1418 twip) margins.
  *
  * @return {Page} the page
@@ -643,7 +682,8 @@ export func newDocument() as Document {
         footer: [],
         comments: [],
         meta: emptyMeta(),
-        page: a4()
+        page: a4(),
+        fonts: fonts("", "", "")
     };
 }
 
@@ -912,7 +952,8 @@ def struct DocCheck {
  * from a note; tables with a row or more, every row holding a cell or
  * covered from above, header rows within the table, spans from 1 to
  * `MAX_SPAN` that end inside the table; colours as six hex digits (either
- * case), font sizes 0 or 2 to 3276 half-points, font names without `;`,
+ * case), font sizes 0 or 2 to 3276 half-points, font names (runs and the
+ * document's) without `;`,
  * bookmark links without `"`; dates as ISO 8601; and in every string only
  * characters XML 1.0 can carry. The caps: `MAX_NESTING`, `MAX_BLOCKS` (body,
  * header, footer, cells, notes and comment paragraphs together),
@@ -954,6 +995,12 @@ export func checkDocument(d as Document) as null {
     }
     checkDate($m.created);
     checkDate($m.modified);
+    for (def f in [$d.fonts.body, $d.fonts.heading, $d.fonts.code]) {
+        if (strings.contains($f, ";")) {
+            fail("a font name cannot hold a semicolon: " + quoted($f));
+        }
+        $others[] = $f;
+    }
     def c as DocCheck init DocCheck{
         lists: len($d.lists),
         notes: len($d.notes),

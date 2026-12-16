@@ -33,7 +33,7 @@ def const ODT_NAMESPACES as string init " " +
     " xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\"" +
     " xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\"";
 
-/** The font a `code` run without a font of its own is set in. */
+/** The font code is set in when the document names none (`Fonts.code`). */
 def const ODT_CODE_FONT as string init "Liberation Mono";
 
 /** The marker that opens and closes a placeholder numbered after writing. */
@@ -99,7 +99,7 @@ export func writeOdt(d as Document) as bytes {
         notes: $d.notes
     };
     def auto as string init odtAutomaticStyles($d, $found[0], $found[1]);
-    def fonts as string init odtFontFaces($found[2]);
+    def fonts as string init odtFontFaces($found[2], odtCodeFont($d.fonts));
     def members as list of archive.Entry init [];
     $members[] = archive.Entry{
         name: "mimetype",
@@ -118,8 +118,8 @@ export func writeOdt(d as Document) as bytes {
 
 /**
  * The automatic styles a document needs, found by walking every block once:
- * the run formatting keys, the paragraph style keys and the fonts, each in
- * first-use order.
+ * the run formatting keys, the paragraph style keys and the fonts (the
+ * document's first, code, body, heading), each in first-use order.
  *
  * @param d {Document} the document
  * @return {list of list of string} `[textKeys, paraKeys, fonts]`
@@ -139,7 +139,12 @@ func odtStyleKeys(d as Document) {
     }
     def textKeys as list of string init [];
     def paraKeys as list of string init [];
-    def fonts as list of string init [ODT_CODE_FONT];
+    def fonts as list of string init [odtCodeFont($d.fonts)];
+    for (def f in [$d.fonts.body, $d.fonts.heading]) {
+        if ($f != "" and not lists.contains($fonts, $f)) {
+            $fonts[] = $f;
+        }
+    }
     def seen as map of string to bool init {};
     for (def k in $tagged) {
         if (maps.has($seen, $k)) {
@@ -150,7 +155,7 @@ func odtStyleKeys(d as Document) {
             $textKeys[] = $k[1..];
         } elseif (strings.startsWith($k, "p")) {
             $paraKeys[] = $k[1..];
-        } elseif ($k != "f" + ODT_CODE_FONT) {
+        } elseif (not lists.contains($fonts, $k[1..])) {
             $fonts[] = $k[1..];
         }
     }
@@ -252,16 +257,30 @@ func odtRunKey(s as RunStyle) {
 }
 
 /**
+ * The font code is set in.
+ *
+ * @param f {Fonts} the document's fonts
+ * @return {string} `f.code`, or `ODT_CODE_FONT` when it is `""`
+ */
+func odtCodeFont(f as Fonts) {
+    if ($f.code == "") {
+        return ODT_CODE_FONT;
+    }
+    return $f.code;
+}
+
+/**
  * The `style:text-properties` attributes of a run formatting.
  *
  * @param s {RunStyle} the formatting
+ * @param code {string} the font a code run without one of its own is set in
  * @return {string} the attributes, each preceded by a space
  */
-func odtTextProps(s as RunStyle) {
+func odtTextProps(s as RunStyle, code as string) {
     def p as list of string init [];
     def font as string init $s.font;
     if ($font == "" and $s.code) {
-        $font = ODT_CODE_FONT;
+        $font = $code;
     }
     if ($font != "") {
         $p[] = " style:font-name=\"" + xmlEscape($font) + "\"";
@@ -433,7 +452,7 @@ func odtAutomaticStyles(d as Document, textKeys as list of string, paraKeys as l
     for (def i in 0..len($textKeys)) {
         $p[] = "<style:style style:name=\"T" + convert.toString($i + 1) +
             "\" style:family=\"text\"><style:text-properties" +
-            odtTextProps(odtRunOfKey($textKeys[$i])) +
+            odtTextProps(odtRunOfKey($textKeys[$i]), odtCodeFont($d.fonts)) +
             "/></style:style>";
     }
     for (def i in 0..len($paraKeys)) {
@@ -507,12 +526,14 @@ func odtListStyle(name as string, l as ListDef) {
 }
 
 /**
- * The font declarations: the code font first, then every font a run names.
+ * The font declarations: the document's fonts first, then every font a run
+ * names.
  *
  * @param fonts {list of string} the font names
+ * @param code {string} the code font, declared fixed pitch
  * @return {string} the `office:font-face-decls` element
  */
-func odtFontFaces(fonts as list of string) {
+func odtFontFaces(fonts as list of string, code as string) {
     def p as list of string init ["<office:font-face-decls>"];
     for (def f in $fonts) {
         def family as string init $f;
@@ -520,7 +541,7 @@ func odtFontFaces(fonts as list of string) {
             $family = "'" + $f + "'";
         }
         def pitch as string init "";
-        if ($f == ODT_CODE_FONT) {
+        if ($f == $code) {
             $pitch = " style:font-family-generic=\"modern\" style:font-pitch=\"fixed\"";
         }
         $p[] = "<style:font-face style:name=\"" + xmlEscape($f) + "\" svg:font-family=\"" +
@@ -648,22 +669,41 @@ func odtStylesPart(d as Document, ctx as OdtContext, auto as string, fonts as st
     $master = $master + "</style:master-page>";
     return odtNumber(XML_DECLARATION + "<office:document-styles" + ODT_NAMESPACES +
         " office:version=\"" +
-        ODT_VERSION + "\">" + $fonts + "<office:styles>" + odtNamedStyles() + "</office:styles>" +
+        ODT_VERSION + "\">" + $fonts + "<office:styles>" + odtNamedStyles($d.fonts) +
+        "</office:styles>" +
         "<office:automatic-styles>" + $auto + $layout +
         "</office:automatic-styles><office:master-styles>" + $master +
         "</office:master-styles></office:document-styles>");
 }
 
 /**
- * The named styles the writer refers to.
+ * A `style:font-name` attribute, preceded by a space.
  *
+ * @param font {string} the font, `""` for none
+ * @return {string} the attribute, or `""`
+ */
+func odtFontName(font as string) {
+    if ($font == "") {
+        return "";
+    }
+    return " style:font-name=\"" + xmlEscape($font) + "\"";
+}
+
+/**
+ * The named styles the writer refers to, in the document's fonts: the body
+ * font on the default style, the heading font on `Heading` (which every
+ * heading, the title and the subtitle inherit), the code font on
+ * `Preformatted Text`.
+ *
+ * @param fonts {Fonts} the document's fonts
  * @return {string} the `office:styles` content
  */
-func odtNamedStyles() {
+func odtNamedStyles(fonts as Fonts) {
     def p as list of string init [
         "<style:default-style style:family=\"paragraph\">" +
             "<style:paragraph-properties fo:margin-top=\"0cm\" fo:margin-bottom=\"0cm\"/>" +
-            "<style:text-properties fo:font-size=\"12pt\"/></style:default-style>",
+            "<style:text-properties" + odtFontName($fonts.body) +
+            " fo:font-size=\"12pt\"/></style:default-style>",
         odtParaStyle("Standard", "", "", "", ""),
         odtParaStyle("Text_20_body", "Text body", "Standard", "fo:margin-bottom=\"0.247cm\"", ""),
         odtParaStyle(
@@ -671,7 +711,7 @@ func odtNamedStyles() {
             "",
             "Standard",
             "fo:margin-top=\"0.423cm\" fo:margin-bottom=\"0.212cm\" fo:keep-with-next=\"always\"",
-            "fo:font-size=\"14pt\""),
+            strings.trim(odtFontName($fonts.heading) + " fo:font-size=\"14pt\"")),
         odtParaStyle(
             "Title",
             "",
@@ -695,7 +735,7 @@ func odtNamedStyles() {
             "Preformatted Text",
             "Standard",
             "",
-            "style:font-name=\"" + ODT_CODE_FONT + "\" fo:font-size=\"10pt\""),
+            strings.trim(odtFontName(odtCodeFont($fonts)) + " fo:font-size=\"10pt\"")),
         odtParaStyle(
             "Caption",
             "",

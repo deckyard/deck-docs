@@ -28,7 +28,8 @@ Only the packaged `.odt` is read. A flat `.fodt` (one XML file) is refused.
 | paragraph style | role (below); `fo:text-align` as `align`, `fo:break-before` / `fo:break-after="page"` as a `"pagebreak"` block |
 | `text:span`, nested | `RunStyle` from its text style and that style's parents, over the paragraph's direct formatting |
 | `fo:font-weight fo:font-style style:text-underline-style style:text-line-through-style style:text-position fo:color fo:font-size fo:background-color style:font-name fo:font-family` | `bold italic underline strike superscript`/`subscript color size highlight font` |
-| a fixed-pitch font (`style:font-pitch="fixed"`, generic family `modern`) or a monospace family (Courier, Consolas, `* Mono`, ...) | `code`; `font` kept unless it is Liberation Mono |
+| a fixed-pitch font (`style:font-pitch="fixed"`, generic family `modern`) or a monospace family (Courier, Consolas, `* Mono`, ...) | `code`; `font` kept unless it is the code font (`Preformatted Text`'s, else Liberation Mono) |
+| `styles.xml` font of the paragraph `style:default-style`, `Heading 1` (else `Heading`), `Preformatted Text` | `fonts`: `body`, `heading` (`""` when it is the body font), `code` |
 | character data, `text:s`, `text:tab`, `text:line-break` | text with ODF's white-space rules (runs collapse, a leading space is dropped), spaces, tab, line break |
 | `text:a`, `draw:a` | `link` (`xlink:href`, `#name` for a bookmark) |
 | `text:note` (footnote or endnote) | `"note"` inline; its `text:note-body` in `notes`, in document order |
@@ -114,7 +115,8 @@ no span (one empty cell), a row span past the last row (cut).
 | --- | --- |
 | paragraph roles | named styles `Text_20_body`, `Heading_20_1` to `_6` (as `text:h`), `Title`, `Subtitle`, `Quotations`, `Preformatted_20_Text`, `Caption`, `List_20_Heading`, `List_20_Contents`, `Horizontal_20_Line` (a bottom border) |
 | `align` | an automatic paragraph style `P1`, ... over the role style |
-| each distinct `RunStyle` | an automatic text style `T1`, ...; `code` without a font in Liberation Mono |
+| each distinct `RunStyle` | an automatic text style `T1`, ...; `code` without a font in the code font |
+| `fonts` | `body` on the paragraph default style, `heading` on `Heading` (which headings, `Title` and `Subtitle` inherit), `code` (Liberation Mono when `""`) on `Preformatted_20_Text`; each declared, the code font fixed pitch |
 | runs of spaces, `\t`, `\n` | `text:s`, `text:tab`, `text:line-break` |
 | a list | a list style `L1`, ... per `ListDef`; items nested by `listLevel`; a list interrupted by other blocks continues with `text:continue-list` |
 | a table | `table:table` with its header rows in `table:table-header-rows`, spans with covered cells; header cells in `Table_20_Heading`, others in `Table_20_Contents` |

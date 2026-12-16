@@ -112,6 +112,7 @@ million nodes (core `xml`), and `readRtf` at 4 Mi tokens and 256 MiB of input.
 | `addNote(d, blocks)` | `Document` | Add a footnote; its index is the old length of `notes` |
 | `addMedia(d, name, data, width, height)` | `Document` | Add a PNG, JPEG or GIF; 0 for a size takes the picture's own |
 | `emptyMeta()` | `Meta` | Properties all `""` |
+| `fonts(body, heading, code)` | `Fonts` | The document's fonts; `""` leaves a role to the writer |
 | `a4()` | `Page` | A4, 2.5 cm margins |
 | `letter()` | `Page` | US Letter, 1 inch margins |
 | `plainText(d)` | `string` | The document's text, a line per paragraph or table row |
@@ -132,6 +133,7 @@ million nodes (core `xml`), and `readRtf` at 4 Mi tokens and 256 MiB of input.
 | `comments as list of Comment` | Comments, as read |
 | `meta as Meta` | Document properties |
 | `page as Page` | Page size and margins |
+| `fonts as Fonts` | The fonts text is set in when a run names none |
 
 ### `Block`
 
@@ -233,6 +235,14 @@ million nodes (core `xml`), and `readRtf` at 4 Mi tokens and 256 MiB of input.
 | `language as string` | BCP 47 tag |
 | `created as string` | Creation time, ISO 8601 |
 | `modified as string` | Modification time, ISO 8601 |
+
+### `Fonts`
+
+| Field | Meaning |
+| --- | --- |
+| `body as string` | Body text, `""` for the writer's default (Calibri; ODT the application's) |
+| `heading as string` | Headings, title and subtitle, `""` for the body font |
+| `code as string` | Code paragraphs and runs, `""` for the writer's default (Courier New; ODT Liberation Mono) |
 
 ### `Page`
 

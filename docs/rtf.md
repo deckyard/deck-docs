@@ -24,7 +24,8 @@ fs.writeBytes("copy.rtf", docs.writeRtf($d));
 | --- | --- |
 | `\par`, `\pard`, `\sN`, `\qc \qr \qj` | paragraph; its role from the stylesheet (below), alignment as `align` |
 | `\b \i \ul \strike \super \sub \fN \fsN \cfN \highlightN \cbN`, `\plain` | `RunStyle`: what differs from the paragraph style's own formatting |
-| a monospace font (`\fmodern`, `\fprq1`, or a known name) | `code`; the font is named unless it is Courier New |
+| a monospace font (`\fmodern`, `\fprq1`, or a known name) | `code`; the font is named unless it is the code style's (else Courier New) |
+| `\deffN`, the fonts of `heading 1` and the code style | `fonts`: `body`, `heading` (`""` when it is the body font), `code` |
 | `\tab`, `\line`, `\page` and `\pagebb` | tab, line break, a `"pagebreak"` block |
 | `\emdash \endash \bullet \lquote \rquote \ldblquote \rdblquote \enspace \emspace`, `\~`, `\_` | their characters; `\-` is dropped |
 | `\uN` (with `\ucN` fallback skipping), `\'hh`, 8-bit text | text; see code pages below |
@@ -110,7 +111,7 @@ U+FFFF). The same document always gives the same bytes.
 | Document | RTF |
 | --- | --- |
 | roles | a stylesheet Word maps: `heading 1` to `heading 6` (with `\outlinelevel`), `Title`, `Subtitle`, `Quote`, `Source Code`, `caption`, `Term`, `Definition`, `Horizontal Rule` (a bottom border); each paragraph repeats its style's formatting |
-| `RunStyle` | a group per formatted run; fonts and colours collected into `\fonttbl` (Calibri body, Courier New code) and `\colortbl`; highlight as yellow |
+| `RunStyle` | a group per formatted run; fonts and colours collected into `\fonttbl` (the document's `fonts` first: body `\f0`, Calibri when `""`; code fixed pitch, Courier New when `""`; heading, on headings, `Title` and `Subtitle`) and `\colortbl`; highlight as yellow |
 | lists | one `\list` of nine levels per `ListDef` (`\levelnfc` 0, 1, 2, 3, 4 or 23, `\levelstartat`), list i as `\ls` i |
 | tables | `\trowd` rows, one cell per grid column: `\clmgf`/`\clmrg` for a column span, `\clvmgf`/`\clvmrg` for a row span, `\trhdr` header rows; tables in cells with `\itapN`, `\nestcell` and `\nesttableprops` |
 | links | `HYPERLINK` fields; `#name` as `\l "name"` |

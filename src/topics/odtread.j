@@ -112,6 +112,7 @@ def struct OdtPara {
  * @field deletes {map of string to string} a deletion's change id to the deleted text
  * @field media {map of string to string} a picture reference to its media name, `""` when
  *   unsupported
+ * @field codeFont {string} the document's code font, which a code run does not keep as its own
  */
 def struct OdtReadContext {
     paras as map of string to OdtPara,
@@ -123,7 +124,8 @@ def struct OdtReadContext {
     comments as map of int to int,
     inserts as list of int,
     deletes as map of string to string,
-    media as map of string to string
+    media as map of string to string,
+    codeFont as string
 };
 
 /**
@@ -269,6 +271,7 @@ func odtReadParts(parts as map of string to bytes) {
     def fonts as map of string to string init {};
     def named as map of string to OdtRawStyle init {};
     def listStyles as map of string to ListDef init {};
+    def defaultText as map of string to string init {};
     for (def n in $stop) {
         def tag as string init localName($n.name);
         if ($tag == "font-face-decls") {
@@ -276,8 +279,10 @@ func odtReadParts(parts as map of string to bytes) {
         } elseif ($tag == "styles") {
             $named = odtRawStyles($styles, $n, $named);
             $listStyles = odtListStyles($styles, $n, $listStyles);
+            $defaultText = odtDefaultText($styles, $n, $defaultText);
         }
     }
+    def docFonts as Fonts init odtDocFonts($named, $defaultText, $fonts);
     def cauto as map of string to OdtRawStyle init $named;
     def clists as map of string to ListDef init $listStyles;
     for (def n in $ctop) {
@@ -389,7 +394,8 @@ func odtReadParts(parts as map of string to bytes) {
         comments: $comments,
         inserts: odtInsertRanges($content, $textNode, $regions, $skipFrom, $skipTo),
         deletes: $deletes,
-        media: $scanned.names
+        media: $scanned.names,
+        codeFont: odtCodeFont($docFonts)
     };
     $ctx.runs = odtTextRuns($ctx);
     def d as Document init newDocument();
@@ -464,7 +470,8 @@ func odtReadParts(parts as map of string to bytes) {
                 comments: {},
                 inserts: [],
                 deletes: {},
-                media: $scanned.names
+                media: $scanned.names,
+                codeFont: odtCodeFont($docFonts)
             };
             $sctx.runs = odtTextRuns($sctx);
             for (def part in childNodes($styles, $master.openEnd, $master.innerEnd)) {
@@ -494,6 +501,7 @@ func odtReadParts(parts as map of string to bytes) {
         }
     }
     $d.lists = $defs;
+    $d.fonts = $docFonts;
     if (maps.has($parts, "meta.xml")) {
         $d.meta = odtReadMeta(encoding.encode("utf-8", partText($parts, "meta.xml", "ODT")));
     }
@@ -614,6 +622,88 @@ func odtReadFonts(src as bytes, decls as Node, into as map of string to string) 
         }
     }
     return $out;
+}
+
+/**
+ * The text properties of the paragraph default style (`style:default-style`),
+ * the fonts a document names for its body.
+ *
+ * @param src {bytes} the part
+ * @param container {Node} `office:styles`
+ * @param into {map of string to string} the properties so far
+ * @return {map of string to string} the font properties by local name
+ */
+func odtDefaultText(src as bytes, container as Node, into as map of string to string) {
+    def out as map of string to string init $into;
+    for (def s in childNodes($src, $container.openEnd, $container.innerEnd)) {
+        if (localName($s.name) != "default-style" or nodeAttr($src, $s, "family") != "paragraph") {
+            continue;
+        }
+        def props as Node init findChild(
+            childNodes($src, $s.openEnd, $s.innerEnd),
+            "text-properties");
+        if (not isNode($props)) {
+            continue;
+        }
+        for (def a in ["font-name", "font-family"]) {
+            if (nodeAttr($src, $props, $a) != "") {
+                $out[$a] = nodeAttr($src, $props, $a);
+            }
+        }
+    }
+    return $out;
+}
+
+/**
+ * The font family text properties name, through the font declarations.
+ *
+ * @param props {map of string to string} the properties, by local name
+ * @param fonts {map of string to string} the font declarations
+ * @return {string} the family without `;`, or `""`
+ */
+func odtFamilyOf(props as map of string to string, fonts as map of string to string) {
+    def family as string init "";
+    if (maps.has($props, "font-name")) {
+        $family = $props["font-name"];
+        if (maps.has($fonts, $family)) {
+            $family = $fonts[$family];
+        }
+    } elseif (maps.has($props, "font-family")) {
+        $family = odtUnquote($props["font-family"]);
+    }
+    # a semicolon ends a font name in RTF's font table
+    return strings.replace($family, ";", "");
+}
+
+/**
+ * The document's fonts: the default style's, `Heading 1`'s (else
+ * `Heading`'s) and `Preformatted Text`'s.
+ *
+ * @param named {map of string to OdtRawStyle} the named styles
+ * @param defaultText {map of string to string} the default style's font properties
+ * @param fonts {map of string to string} the font declarations
+ * @return {Fonts} the fonts, `heading` `""` when it is the body font
+ */
+func odtDocFonts(
+    named as map of string to OdtRawStyle,
+    defaultText as map of string to string,
+    fonts as map of string to string) {
+    def f as Fonts init fonts(odtFamilyOf($defaultText, $fonts), "", "");
+    for (def name in ["paragraph/Heading", "paragraph/Heading_20_1"]) {
+        if (maps.has($named, $name)) {
+            def h as string init odtFamilyOf($named[$name].text, $fonts);
+            if ($h != "") {
+                $f.heading = $h;
+            }
+        }
+    }
+    if (maps.has($named, "paragraph/Preformatted_20_Text")) {
+        $f.code = odtFamilyOf($named["paragraph/Preformatted_20_Text"].text, $fonts);
+    }
+    if ($f.heading == $f.body) {
+        $f.heading = "";
+    }
+    return $f;
 }
 
 /**
@@ -927,7 +1017,7 @@ func odtRunOf(props as map of string to string, ctx as OdtReadContext) {
         def lower as string init strings.lower($family);
         $s.code = $fixedPitch or strings.contains($lower, " mono") or
             lists.contains(ODT_MONOSPACE, $lower);
-        if (not ($s.code and $family == ODT_CODE_FONT)) {
+        if (not ($s.code and $family == $ctx.codeFont)) {
             # a semicolon ends a font name in RTF's font table
             $s.font = strings.replace($family, ";", "");
         }

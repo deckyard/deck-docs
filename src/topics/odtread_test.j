@@ -445,7 +445,8 @@ func testReadOdtNotesAndComments() {
             footer: [],
             comments: [],
             meta: emptyMeta(),
-            page: a4()
+            page: a4(),
+            fonts: fonts("", "", "")
         }),
         "Source one.\nMore.");
     testing.assertEqual(
@@ -583,7 +584,8 @@ func testReadOdtHeaderFooterPageAndMeta() {
             footer: [],
             comments: [],
             meta: emptyMeta(),
-            page: a4()
+            page: a4(),
+            fonts: fonts("", "", "")
         }),
         "Page 3");
     testing.assertEqual(

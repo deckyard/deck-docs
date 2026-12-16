@@ -645,7 +645,8 @@ func rtfTestInfo() {
         colors: [""],
         styles: {},
         listDefs: {},
-        lsMap: {}
+        lsMap: {},
+        codeFont: RTF_CODE_FONT
     };
 }
 

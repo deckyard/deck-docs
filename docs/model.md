@@ -82,3 +82,21 @@ them.
 
 `Page` is in twips (1/1440 inch): `a4()` (the default) and `letter()` give
 the two common sizes. Width above height is landscape.
+
+## Fonts
+
+`Document.fonts` names what text is set in when a run names no font of its
+own: `body`, `heading` (headings, title, subtitle) and `code` (code
+paragraphs and runs), built with `fonts(body, heading, code)`. A writer sets
+them once, as the document's defaults, rather than on every run. `""` leaves a
+role to the writer:
+
+| `""` | DOCX | ODT | RTF |
+| --- | --- | --- | --- |
+| `body` | Calibri | the application's | Calibri |
+| `heading` | the body font | the body font | the body font |
+| `code` | Courier New | Liberation Mono | Courier New |
+
+A reader gives the fonts the file names, `heading` `""` when it is the body
+font, so the writer's defaults read back as themselves: a new document
+written as DOCX reads back as `fonts("Calibri", "", "Courier New")`.

@@ -16,10 +16,10 @@
 /** Twips per pixel at 96 dpi. */
 def const RTF_TWIPS_PER_PX as int init 15;
 
-/** The body font, `\f0`. */
+/** The body font, `\f0`, when the document names none (`Fonts.body`). */
 def const RTF_BODY_FONT as string init "Calibri";
 
-/** The font of `"code"` paragraphs and code runs, `\f1`. */
+/** The font of `"code"` paragraphs and code runs when the document names none. */
 def const RTF_CODE_FONT as string init "Courier New";
 
 /** The bullet of each list level, repeating every three levels. */
@@ -48,7 +48,9 @@ def struct RtfStyleDef {
  * @field data {list of bytes} each picture's encoded data
  * @field blips {list of string} each picture's blip word, `""` for a GIF
  * @field sizes {list of list of int} each picture's `[width, height, pixelWidth, pixelHeight]`
- * @field fonts {map of string to int} font name to font number
+ * @field fonts {map of string to int} font name to font number, the body font `0`
+ * @field code {int} the code font's number
+ * @field heading {int} the heading font's number
  * @field colors {map of string to int} colour (six upper-case hex digits) to colour table index
  * @field styles {map of string to RtfStyleDef} the paragraph styles by role
  * @field lists {int} how many list definitions there are
@@ -61,6 +63,8 @@ def struct RtfContext {
     blips as list of string,
     sizes as list of list of int,
     fonts as map of string to int,
+    code as int,
+    heading as int,
     colors as map of string to int,
     styles as map of string to RtfStyleDef,
     lists as int,
@@ -88,7 +92,7 @@ export func writeRtf(d as Document) as bytes {
     def p as list of string init [
         '{\rtf1\ansi\ansicpg1252\deff0\uc1',
         "\n",
-        rtfFontTable($ctx.fonts),
+        rtfFontTable($ctx.fonts, $ctx.code),
         rtfColorTable($ctx.colors),
         rtfStylesheet($ctx.styles)
     ];
@@ -141,7 +145,24 @@ func rtfContext(d as Document) {
         $blips[] = $blip;
         $sizes[] = [$w, $h, $info[1], $info[2]];
     }
-    def used as RtfUse init RtfUse{fonts: {RTF_BODY_FONT: 0, RTF_CODE_FONT: 1}, colors: {}};
+    def body as string init $d.fonts.body;
+    if ($body == "") {
+        $body = RTF_BODY_FONT;
+    }
+    def code as string init $d.fonts.code;
+    if ($code == "") {
+        $code = RTF_CODE_FONT;
+    }
+    def heading as string init $d.fonts.heading;
+    if ($heading == "") {
+        $heading = $body;
+    }
+    def used as RtfUse init RtfUse{fonts: {}, colors: {}};
+    for (def f in [$body, $code, $heading]) {
+        if (not maps.has($used.fonts, $f)) {
+            $used.fonts[$f] = len($used.fonts);
+        }
+    }
     $used = rtfScanBlocks($used, $d.blocks, 0);
     $used = rtfScanBlocks($used, $d.header, 0);
     $used = rtfScanBlocks($used, $d.footer, 0);
@@ -154,8 +175,10 @@ func rtfContext(d as Document) {
         blips: $blips,
         sizes: $sizes,
         fonts: $used.fonts,
+        code: $used.fonts[$code],
+        heading: $used.fonts[$heading],
         colors: $used.colors,
-        styles: rtfStyles(),
+        styles: rtfStyles($used.fonts[$heading], $used.fonts[$code]),
         lists: len($d.lists),
         notes: $d.notes,
         textWidth: $d.page.width - $d.page.marginLeft - $d.page.marginRight
@@ -232,19 +255,21 @@ func rtfColorKey(color as string) {
 }
 
 /**
- * The font table: the body font, the code font, then every font a run names.
+ * The font table: the document's fonts (body, code, heading), then every font
+ * a run names.
  *
- * @param fonts {map of string to int} font name to number
+ * @param fonts {map of string to int} font name to number, the body font `0`
+ * @param code {int} the code font's number, declared fixed pitch
  * @return {string} the `\fonttbl` group
  */
-func rtfFontTable(fonts as map of string to int) {
+func rtfFontTable(fonts as map of string to int, code as int) {
     def p as list of string init ['{\fonttbl'];
     for (def name in $fonts) {
         def family as string init '\fnil';
-        if ($name == RTF_BODY_FONT) {
-            $family = '\fswiss';
-        } elseif ($name == RTF_CODE_FONT) {
+        if ($fonts[$name] == $code) {
             $family = '\fmodern\fprq1';
+        } elseif ($fonts[$name] == 0) {
+            $family = '\fswiss';
         }
         $p[] = '{\f' + convert.toString($fonts[$name]) + $family + '\fcharset0 ' + rtfText($name) +
             ';}';
@@ -274,10 +299,13 @@ func rtfColorTable(colors as map of string to int) {
  * Every paragraph style the writer uses, keyed by role (a heading by
  * `heading1` to `heading6`).
  *
+ * @param heading {int} the heading font's number (headings, title, subtitle)
+ * @param code {int} the code font's number
  * @return {map of string to RtfStyleDef} the styles, in `\sN` order
  */
-func rtfStyles() {
+func rtfStyles(heading as int, code as int) {
     def body as string init '\f0\fs22';
+    def hf as string init '\f' + convert.toString($heading);
     def out as map of string to RtfStyleDef init {
         "": RtfStyleDef{num: 0, name: "Normal", para: '\sa120', chars: $body}
     };
@@ -287,18 +315,28 @@ func rtfStyles() {
             num: $i + 1,
             name: "heading " + convert.toString($i + 1),
             para: '\keepn\sb240\sa80\outlinelevel' + convert.toString($i),
-            chars: '\f0\b\fs' + convert.toString($sizes[$i])
+            chars: $hf + '\b\fs' + convert.toString($sizes[$i])
         };
     }
-    $out["title"] = RtfStyleDef{num: 7, name: "Title", para: '\sa240', chars: '\f0\fs56'};
-    $out["subtitle"] = RtfStyleDef{num: 8, name: "Subtitle", para: '\sa120', chars: '\f0\i\fs30'};
+    $out["title"] = RtfStyleDef{num: 7, name: "Title", para: '\sa240', chars: $hf + '\fs56'};
+    $out["subtitle"] = RtfStyleDef{
+        num: 8,
+        name: "Subtitle",
+        para: '\sa120',
+        chars: $hf + '\i\fs30'
+    };
     $out["quote"] = RtfStyleDef{
         num: 9,
         name: "Quote",
         para: '\li720\ri720\sa120',
         chars: $body + '\i'
     };
-    $out["code"] = RtfStyleDef{num: 10, name: "Source Code", para: '\sa0', chars: '\f1\fs20'};
+    $out["code"] = RtfStyleDef{
+        num: 10,
+        name: "Source Code",
+        para: '\sa0',
+        chars: '\f' + convert.toString($code) + '\fs20'
+    };
     $out["caption"] = RtfStyleDef{num: 11, name: "caption", para: '\sa120', chars: '\f0\i\fs18'};
     $out["term"] = RtfStyleDef{num: 12, name: "Term", para: '\keepn\sa0', chars: $body + '\b'};
     $out["definition"] = RtfStyleDef{
@@ -730,7 +768,7 @@ func rtfRunProps(s as RunStyle, ctx as RtfContext) {
     if ($s.font != "") {
         $p = '\f' + convert.toString($ctx.fonts[$s.font]);
     } elseif ($s.code) {
-        $p = '\f1';
+        $p = '\f' + convert.toString($ctx.code);
     }
     if ($s.bold) {
         $p = $p + '\b';

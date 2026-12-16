@@ -124,7 +124,7 @@ func testWriteOdtTextPropertiesCoverTheRunStyle() {
     $s.size = 21;
     $s.font = "A|B";
     testing.assertEqual(odtRunOfKey(odtRunKey($s)).font, "A|B");
-    def props as string init odtTextProps($s);
+    def props as string init odtTextProps($s, ODT_CODE_FONT);
     for (def want in [
         'style:font-name="A|B"',
         'fo:font-size="10.5pt"',
@@ -368,4 +368,35 @@ func testWritersAgreeOnWhatTheyRefuse() {
         testing.assertThrowsArgs("writeBadAs", [$which, "docx"], "docs");
         testing.assertThrowsArgs("writeBadAs", [$which, "odt"], "docs");
     }
+}
+
+func testWriteOdtDocumentFonts() {
+    def d as Document init newDocument();
+    $d.fonts = fonts("Arial", "Times New Roman", "Fira Code");
+    def styles as string init owtParts($d)["styles.xml"];
+    testing.assertContains(
+        $styles,
+        '<style:text-properties style:font-name="Arial" fo:font-size="12pt"/></style:default-style>');
+    testing.assertContains($styles, 'style:font-name="Times New Roman" fo:font-size="14pt"');
+    testing.assertContains($styles, 'style:font-name="Fira Code" fo:font-size="10pt"');
+    testing.assertContains(
+        $styles,
+        '<style:font-face style:name="Fira Code" svg:font-family="&apos;Fira Code&apos;" ' +
+            'style:font-family-generic="modern" style:font-pitch="fixed"/>');
+    testing.assertContains(
+        $styles,
+        '<style:font-face style:name="Arial" svg:font-family="Arial"/>');
+    testing.assertFalse(strings.contains($styles, "Liberation Mono"));
+}
+
+func testOdtDocumentFontsRoundTrip() {
+    def d as Document init newDocument();
+    $d.fonts = fonts("Arial", "Times New Roman", "Fira Code");
+    def code as RunStyle init plain();
+    $code.code = true;
+    $d.blocks[] = paragraph([text("a "), styled("x()", $code)]);
+    def back as Document init readOdt(writeOdt($d));
+    testing.assertEqual($back.fonts, $d.fonts);
+    testing.assertEqual($back.blocks[0].inlines[1].style, $code);
+    testing.assertEqual(readOdt(writeOdt(newDocument())).fonts, fonts("", "", "Liberation Mono"));
 }

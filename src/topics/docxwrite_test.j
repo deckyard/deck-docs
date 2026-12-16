@@ -157,3 +157,39 @@ func testWriteDocxRefusesWhatItCannotWrite() {
         testing.assertThrowsArgs("writeBad", [$which], "docs");
     }
 }
+
+func testWriteDocxDocumentFonts() {
+    def d as Document init newDocument();
+    def plainStyles as string init docxPart($d, "word/styles.xml");
+    testing.assertContains($plainStyles, '<w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri"');
+    testing.assertContains($plainStyles, '<w:rFonts w:ascii="Courier New"');
+    $d.fonts = fonts("Arial", "Times New Roman", "Fira Code");
+    def styles as string init docxPart($d, "word/styles.xml");
+    testing.assertContains($styles, '<w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"');
+    testing.assertContains(
+        $styles,
+        '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/>');
+    testing.assertContains($styles, '<w:rFonts w:ascii="Times New Roman"');
+    testing.assertContains($styles, '<w:rFonts w:ascii="Fira Code"');
+    testing.assertFalse(strings.contains($styles, "Calibri"));
+    testing.assertFalse(strings.contains($styles, "Courier New"));
+}
+
+# The fonts come back as written; a code run keeps none of its own, and the
+# writer's defaults read back as the fonts they are.
+func testDocxDocumentFontsRoundTrip() {
+    def d as Document init newDocument();
+    $d.fonts = fonts("Arial", "Times New Roman", "Fira Code");
+    def code as RunStyle init plain();
+    $code.code = true;
+    $d.blocks[] = heading(1, [text("Head")]);
+    $d.blocks[] = paragraph([styled("x()", $code)]);
+    def back as Document init readDocx(writeDocx($d));
+    testing.assertEqual($back.fonts, $d.fonts);
+    testing.assertEqual($back.blocks[1].inlines[0].style, $code);
+    testing.assertEqual(
+        readDocx(writeDocx(newDocument())).fonts,
+        fonts("Calibri", "", "Courier New"));
+    $d.fonts = fonts("Arial", "Arial", "");
+    testing.assertEqual(readDocx(writeDocx($d)).fonts, fonts("Arial", "", "Courier New"));
+}

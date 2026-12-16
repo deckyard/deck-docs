@@ -302,11 +302,13 @@ func dxRead(raw as bytes) {
     def rels as DxRels init dxReadRels($parts, $main);
     def styles as map of string to DxStyle init {};
     def defaultPara as string init "";
+    def docFonts as Fonts init fonts("", "", "");
     def stylesPart as string init dxFindRel($rels, "/styles");
     if ($stylesPart != "") {
         def stylesXml as xml.Value init dxPartXml($parts, $stylesPart);
         $styles = dxReadStyles($stylesXml);
         $defaultPara = dxDefaultStyle($stylesXml);
+        $docFonts = dxDocFonts($stylesXml, $styles);
     }
     def ctx as DxContext init DxContext{
         paraStyles: dxParaStyles($styles),
@@ -366,6 +368,7 @@ func dxRead(raw as bytes) {
         $got.doc.notes[] = $n;
     }
     $got.doc.comments = $com.comments;
+    $got.doc.fonts = $docFonts;
     if (isNode($got.sect)) {
         def sect as xml.Value init decodeLeaf($src, $got.sect, $ctx.namespaces);
         $got.doc.page = dxPage($sect, $got.doc.page);
@@ -769,6 +772,52 @@ func dxReadStyles(root as xml.Value) {
         $out[dxAttr($s, "styleId")] = $st;
     }
     return $out;
+}
+
+/**
+ * The document's fonts: the default run font, `heading 1`'s and the code
+ * styles' (`Source Code`, else `Verbatim Char`). Only `w:ascii` names count;
+ * a theme font (`w:asciiTheme`) is read as none.
+ *
+ * @param root {xml.Value} the decoded `styles.xml`
+ * @param styles {map of string to DxStyle} its styles
+ * @return {Fonts} the fonts, `heading` `""` when it is the body font
+ */
+func dxDocFonts(root as xml.Value, styles as map of string to DxStyle) {
+    def f as Fonts init fonts("", "", "");
+    def el as list of xml.Value init [$root];
+    for (def name in ["docDefaults", "rPrDefault", "rPr", "rFonts"]) {
+        if (len($el) > 0) {
+            $el = dxChild($el[0], $name);
+        }
+    }
+    if (len($el) > 0) {
+        $f.body = dxAttr($el[0], "ascii");
+    }
+    def code as string init "";
+    def verbatim as string init "";
+    for (def id in $styles) {
+        def st as DxStyle init $styles[$id];
+        if ($st.name == "heading 1" and $st.kind == "paragraph") {
+            $f.heading = $st.font;
+        } elseif ($st.name == "source code" and $st.kind == "paragraph") {
+            $code = $st.font;
+        } elseif ($st.name == "verbatim char" and $st.kind == "character") {
+            $verbatim = $st.font;
+        }
+    }
+    $f.code = $code;
+    if ($code == "") {
+        $f.code = $verbatim;
+    }
+    if ($f.heading == $f.body) {
+        $f.heading = "";
+    }
+    # a semicolon ends a font name in RTF's font table
+    return fonts(
+        strings.replace($f.body, ";", ""),
+        strings.replace($f.heading, ";", ""),
+        strings.replace($f.code, ";", ""));
 }
 
 /**

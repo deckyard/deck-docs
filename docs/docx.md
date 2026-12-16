@@ -30,6 +30,7 @@ fs.writeBytes("report.pdf", docs.toPdf($d));
 | `w:hyperlink` (`r:id`, `w:anchor`) | `link`: the URL, `#anchor`, or both |
 | `HYPERLINK` field (`w:fldSimple`, or `w:fldChar` with `w:instrText`) | `link` on the field's result; `\l` gives `#anchor` |
 | any other field | its result text; the instruction is dropped |
+| `w:docDefaults` run font, `heading 1`'s, `Source Code`'s (else `Verbatim Char`'s) `w:rFonts w:ascii` | `fonts`: `body`, `heading` (`""` when it is the body font), `code`; a theme font (`w:asciiTheme`) as `""` |
 | `w:numPr` (direct or from the paragraph style) | `listId` and `listLevel`; one `ListDef` per numbering instance used, from its level 0 |
 | `w:tbl` | table; `w:gridSpan` as `colspan`, `w:vMerge` as `rowspan` with the covered cells left out, leading `w:tblHeader` rows as `headerRows`, tables in cells |
 | `w:drawing` (`wp:inline`, `wp:anchor`), `w:pict` (`v:imagedata`) | `"image"` inline and a `Media`; size from `wp:extent`, alt text from `wp:docPr` |
@@ -105,6 +106,9 @@ inside a note is dropped with its text kept.
 `HorizontalRule`, character styles `VerbatimChar`, `Hyperlink`,
 `FootnoteReference`), one numbering per list, the footnotes, the default
 header and footer, the page and the properties. Comments are not written.
+`fonts` go into the styles: `body` as the default run font (Calibri when
+`""`), `heading` on `Heading1` to `Heading6`, `Title` and `Subtitle`, `code`
+on `SourceCode` and `VerbatimChar` (Courier New when `""`).
 
 `readDocx(writeDocx(d))` gives `d` back, except:
 

@@ -353,6 +353,7 @@ def struct RtfStyleInfo {
  * @field styles {map of int to RtfStyleInfo} the paragraph styles by number
  * @field listDefs {map of int to ListDef} list definitions by `\listid`
  * @field lsMap {map of int to int} `\ls` number to `Document.lists` position (1-based)
+ * @field codeFont {string} the code style's font, which a code run does not keep as its own
  */
 def struct RtfInfo {
     cp as int,
@@ -361,7 +362,8 @@ def struct RtfInfo {
     colors as list of string,
     styles as map of int to RtfStyleInfo,
     listDefs as map of int to ListDef,
-    lsMap as map of int to int
+    lsMap as map of int to int,
+    codeFont as string
 };
 
 /**
@@ -962,7 +964,8 @@ func rtfDocument(tk as RtfTokens, src as bytes) {
         colors: [""],
         styles: {},
         listDefs: {},
-        lsMap: {}
+        lsMap: {},
+        codeFont: RTF_CODE_FONT
     };
     def st as RtfState init rtfBaseState();
     def stack as list of RtfState init [];
@@ -1166,6 +1169,9 @@ func rtfDocument(tk as RtfTokens, src as bytes) {
                     $ctx.colors = rtfReadColors($tk, $src, $j + 1, $close);
                 } elseif ($dest == 3) {
                     $ctx.styles = rtfReadStyles($tk, $src, $j + 1, $close, $ctx);
+                    if (rtfStyleFont($ctx, "code", 0) != "") {
+                        $ctx.codeFont = rtfStyleFont($ctx, "code", 0);
+                    }
                 } elseif ($dest == 4) {
                     $doc.meta = rtfReadInfo($tk, $src, $j + 1, $close, $ctx.cp);
                 } elseif ($dest == 5) {
@@ -1344,7 +1350,49 @@ func rtfDocument(tk as RtfTokens, src as bytes) {
         fail("an unpaired UTF-16 surrogate in a \\u escape");
     }
     $doc.page = rtfFitPage($doc.page);
+    $doc.fonts = rtfDocFonts($ctx);
     return $doc;
+}
+
+/**
+ * The font of the first paragraph style of a role.
+ *
+ * @param ctx {RtfInfo} the context, its fonts and styles read
+ * @param role {string} the role
+ * @param level {int} a heading's level, else 0
+ * @return {string} the font's name without `;`, or `""`
+ */
+func rtfStyleFont(ctx as RtfInfo, role as string, level as int) {
+    def nums as list of int init [];
+    for (def n in $ctx.styles) {
+        $nums[] = $n;
+    }
+    for (def n in lists.sort($nums)) {
+        def sty as RtfStyleInfo init $ctx.styles[$n];
+        if ($sty.role == $role and $sty.level == $level and maps.has($ctx.fonts, $sty.font)) {
+            return strings.replace($ctx.fonts[$sty.font].name, ";", "");
+        }
+    }
+    return "";
+}
+
+/**
+ * The document's fonts: the default font (`\deff`), `heading 1`'s and the
+ * code style's.
+ *
+ * @param ctx {RtfInfo} the context, its fonts and styles read
+ * @return {Fonts} the fonts, `heading` `""` when it is the body font
+ */
+func rtfDocFonts(ctx as RtfInfo) {
+    def body as string init "";
+    if (maps.has($ctx.fonts, $ctx.deff)) {
+        $body = strings.replace($ctx.fonts[$ctx.deff].name, ";", "");
+    }
+    def heading as string init rtfStyleFont($ctx, "heading", 1);
+    if ($heading == $body) {
+        $heading = "";
+    }
+    return fonts($body, $heading, rtfStyleFont($ctx, "code", 0));
 }
 
 /**
@@ -2271,7 +2319,7 @@ func rtfRunStyle(st as RtfState, ctx as RtfInfo) {
         def fo as RtfFont init $ctx.fonts[$st.font];
         if ($fo.mono) {
             $r.code = true;
-            if ($fo.name != RTF_CODE_FONT) {
+            if ($fo.name != $ctx.codeFont) {
                 $r.font = $fo.name;
             }
         } else {

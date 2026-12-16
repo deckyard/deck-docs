@@ -103,7 +103,7 @@ export func writeDocx(d as Document) as bytes {
     $members[] = member("docProps/app.xml", docxApp());
     $members[] = member("word/document.xml", docxDocument($d, $ctx));
     $members[] = member("word/_rels/document.xml.rels", docxPartRels($ctx, true, $d));
-    $members[] = member("word/styles.xml", docxStyles());
+    $members[] = member("word/styles.xml", docxStyles($d.fonts));
     $members[] = member("word/settings.xml", docxSettings($d.meta.language));
     if (len($d.lists) > 0) {
         $members[] = member("word/numbering.xml", docxNumbering($d.lists));
@@ -692,8 +692,7 @@ func docxRunProps(s as RunStyle, linked as bool, header as bool) {
         $p[] = "<w:rStyle w:val=\"Hyperlink\"/>";
     }
     if ($s.font != "") {
-        def f as string init xmlEscape($s.font);
-        $p[] = "<w:rFonts w:ascii=\"" + $f + "\" w:hAnsi=\"" + $f + "\" w:cs=\"" + $f + "\"/>";
+        $p[] = docxFonts($s.font);
     }
     if ($s.bold or $header) {
         $p[] = "<w:b/>";
@@ -904,26 +903,55 @@ func docxNumbering(lists as list of ListDef) {
 }
 
 /**
- * `word/styles.xml`: the paragraph and character styles the writer refers to.
+ * A `w:rFonts` element naming one font for every script.
  *
+ * @param font {string} the font, `""` for none
+ * @return {string} the element, or `""`
+ */
+func docxFonts(font as string) {
+    if ($font == "") {
+        return "";
+    }
+    def f as string init xmlEscape($font);
+    return "<w:rFonts w:ascii=\"" + $f + "\" w:hAnsi=\"" + $f + "\" w:cs=\"" + $f + "\"/>";
+}
+
+/**
+ * `word/styles.xml`: the paragraph and character styles the writer refers to,
+ * in the document's fonts (Calibri and Courier New where it names none).
+ *
+ * @param fonts {Fonts} the document's fonts
  * @return {string} the part
  */
-func docxStyles() {
+func docxStyles(fonts as Fonts) {
+    def body as string init $fonts.body;
+    if ($body == "") {
+        $body = "Calibri";
+    }
+    def code as string init docxFonts($fonts.code);
+    if ($code == "") {
+        $code = docxFonts("Courier New");
+    }
+    def heading as string init docxFonts($fonts.heading);
     def p as list of string init [
         XML_DECL,
         "<w:styles xmlns:w=\"" + NS_W + "\">",
-        "<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\" " +
-            "w:cs=\"Calibri\"/>",
+        "<w:docDefaults><w:rPrDefault><w:rPr>" + docxFonts($body),
         "<w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/></w:rPr></w:rPrDefault>",
         "<w:pPrDefault><w:pPr><w:spacing w:after=\"120\" w:line=\"264\" w:lineRule=\"auto\"/>" +
             "</w:pPr></w:pPrDefault></w:docDefaults>",
         paraStyle("Normal", "Normal", "", "", ""),
-        paraStyle("Title", "Title", "<w:spacing w:after=\"240\"/>", "<w:sz w:val=\"56\"/>", ""),
+        paraStyle(
+            "Title",
+            "Title",
+            "<w:spacing w:after=\"240\"/>",
+            $heading + "<w:sz w:val=\"56\"/>",
+            ""),
         paraStyle(
             "Subtitle",
             "Subtitle",
             "",
-            "<w:i/><w:color w:val=\"595959\"/><w:sz w:val=\"30\"/>",
+            $heading + "<w:i/><w:color w:val=\"595959\"/><w:sz w:val=\"30\"/>",
             ""),
         paraStyle(
             "Quote",
@@ -935,8 +963,7 @@ func docxStyles() {
             "SourceCode",
             "Source Code",
             "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"F2F2F2\"/><w:spacing w:after=\"0\"/>",
-            "<w:rFonts w:ascii=\"Courier New\" w:hAnsi=\"Courier New\" w:cs=\"Courier New\"/>" +
-                "<w:sz w:val=\"20\"/>",
+            $code + "<w:sz w:val=\"20\"/>",
             ""),
         paraStyle("Caption", "caption", "", "<w:i/><w:sz w:val=\"18\"/>", ""),
         paraStyle("Term", "Term", "<w:keepNext/><w:spacing w:after=\"0\"/>", "<w:b/>", ""),
@@ -956,14 +983,14 @@ func docxStyles() {
             "heading " + convert.toString($i + 1),
             "<w:keepNext/><w:spacing w:before=\"240\" w:after=\"80\"/><w:outlineLvl w:val=\"" +
                 convert.toString($i) + "\"/>",
-            "<w:b/><w:sz w:val=\"" + convert.toString($sizes[$i]) + "\"/>",
+            $heading + "<w:b/><w:sz w:val=\"" + convert.toString($sizes[$i]) + "\"/>",
             "");
     }
     $p[] = "<w:style w:type=\"character\" w:styleId=\"Hyperlink\"><w:name w:val=\"Hyperlink\"/>" +
         "<w:rPr><w:color w:val=\"0563C1\"/><w:u w:val=\"single\"/></w:rPr></w:style>";
     $p[] = "<w:style w:type=\"character\" w:styleId=\"VerbatimChar\">" +
-        "<w:name w:val=\"Verbatim Char\"/><w:rPr><w:rFonts w:ascii=\"Courier New\" " +
-        "w:hAnsi=\"Courier New\" w:cs=\"Courier New\"/><w:sz w:val=\"20\"/></w:rPr></w:style>";
+        "<w:name w:val=\"Verbatim Char\"/><w:rPr>" + $code +
+        "<w:sz w:val=\"20\"/></w:rPr></w:style>";
     $p[] = "<w:style w:type=\"character\" w:styleId=\"FootnoteReference\">" +
         "<w:name w:val=\"footnote reference\"/><w:rPr><w:vertAlign w:val=\"superscript\"/>" +
         "</w:rPr></w:style>";

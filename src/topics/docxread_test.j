@@ -876,3 +876,15 @@ func testDxIndexFindsCloseTagsOutsideComments() {
     # a comment holding a table tag in the body reads
     testing.assertEqual(plainText(dxtRead("<!-- <w:tbl> -->" + dxtP("", dxtR("", "x")))), "x");
 }
+
+# A theme font (`w:asciiTheme`) names no font the model can hold.
+func testReadDocxDocumentFontsSkipThemeFonts() {
+    def parts as map of string to string init dxtParts(
+        "<w:p><w:r><w:t>x</w:t></w:r></w:p>",
+        dxtRel("rIdS", "styles", "styles.xml"));
+    $parts["word/styles.xml"] = "<w:styles" + DXT_NS + "><w:docDefaults><w:rPrDefault><w:rPr>" +
+        '<w:rFonts w:asciiTheme="minorHAnsi"/></w:rPr></w:rPrDefault></w:docDefaults>' +
+        '<w:style w:type="paragraph" w:styleId="H1"><w:name w:val="Heading 1"/>' +
+        '<w:rPr><w:rFonts w:ascii="Georgia"/></w:rPr></w:style></w:styles>';
+    testing.assertEqual(readDocx(dxtPack($parts, {})).fonts, fonts("", "Georgia", ""));
+}

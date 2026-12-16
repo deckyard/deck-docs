@@ -351,3 +351,20 @@ func testColoursAreWrittenUpperCase() {
         partText(unzip(writeOdt($d), "ODT"), "content.xml", "ODT"),
         "fo:color=\"#C0FFEE\"");
 }
+
+/** Check a document whose body font is the one given. */
+func checkBodyFont(font as string) {
+    def d as Document init newDocument();
+    $d.fonts = fonts($font, "", "");
+    checkDocument($d);
+}
+
+func testDocumentFontsDefaultToTheWritersAndRefuseASemicolon() {
+    testing.assertEqual(newDocument().fonts, Fonts{body: "", heading: "", code: ""});
+    def f as Fonts init fonts("Arial", "Times New Roman", "Courier New");
+    testing.assertEqual(
+        [$f.body, $f.heading, $f.code],
+        ["Arial", "Times New Roman", "Courier New"]);
+    checkBodyFont("Arial");
+    testing.assertThrowsArgs("checkBodyFont", ["A;B"], "docs");
+}

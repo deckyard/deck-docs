@@ -277,3 +277,33 @@ func testRtfWriteChecksTheDocument() {
     $d.blocks[] = paragraph([text("x")]);
     testing.assertThrowsArgs("writeRtf", [$d], ERROR_KIND);
 }
+
+func testWriteRtfDocumentFonts() {
+    def d as Document init newDocument();
+    $d.fonts = fonts("Arial", "Times New Roman", "Fira Code");
+    def code as RunStyle init plain();
+    $code.code = true;
+    $d.blocks[] = heading(1, [text("H")]);
+    $d.blocks[] = paragraph([styled("x", $code)]);
+    def out as string init encoding.decode("utf-8", writeRtf($d));
+    testing.assertContains(
+        $out,
+        '{\fonttbl{\f0\fswiss\fcharset0 Arial;}{\f1\fmodern\fprq1\fcharset0 Fira Code;}' +
+            '{\f2\fnil\fcharset0 Times New Roman;}}');
+    testing.assertContains($out, '\f2\b\fs32');
+    testing.assertContains($out, '{\f1 x}');
+    def back as Document init readRtf(writeRtf($d));
+    testing.assertEqual($back.fonts, $d.fonts);
+    testing.assertEqual($back.blocks[1].inlines[0].style, $code);
+    testing.assertEqual(
+        readRtf(writeRtf(newDocument())).fonts,
+        fonts("Calibri", "", "Courier New"));
+}
+
+# One font for body and code is one font table entry.
+func testWriteRtfSharesAFontNamedTwice() {
+    def d as Document init newDocument();
+    $d.fonts = fonts("Courier New", "", "Courier New");
+    def out as string init encoding.decode("utf-8", writeRtf($d));
+    testing.assertContains($out, '{\fonttbl{\f0\fmodern\fprq1\fcharset0 Courier New;}}');
+}
