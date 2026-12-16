@@ -140,15 +140,8 @@ io.printf("%s\n", doctree.render("ansi", docs.toDoctree(docs.readDocx($bytes))))
 ## Performance
 
 The body is walked with a byte scanner and each paragraph decoded on its own,
-so memory follows the model, not the XML. Reading a generated document of body
-paragraphs with bold and italic runs, a heading every 200 and a 3 x 3 table
-every 50:
-
-| Paragraphs | `.docx` | Time | Peak RSS |
-| --- | --- | --- | --- |
-| 2,000 | 45 KB | 0.67 s | 62 MB |
-| 5,000 | 57 KB | 1.58 s | 111 MB |
-| 20,000 | 116 KB | 5.74 s | 331 MB |
+so memory follows the model, not the XML. Time and memory grow linearly with
+the number of paragraphs.
 
 ## Trademarks
 

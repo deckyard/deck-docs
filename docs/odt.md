@@ -144,15 +144,8 @@ deleted tracked text is left out and inserted text written as plain text.
 
 Parts are walked with a byte scanner; notes, comments, list numbering and
 tracked changes are found by one scan of the part before the walk, so neither
-direction is quadratic. Writing and reading a generated document of body
-paragraphs with a bold run, a heading every 10 and a list item every 10
-(times include about 0.3 s of interpreter start):
-
-| Paragraphs | `.odt` | Write | Read | Peak RSS (read) |
-| --- | --- | --- | --- | --- |
-| 2,000 | 10 KB | 0.42 s | 0.86 s | 50 MB |
-| 5,000 | 19 KB | 0.89 s | 1.78 s | 75 MB |
-| 20,000 | 66 KB | 2.57 s | 7.35 s | 191 MB |
+direction is quadratic: time and memory grow linearly with the number of
+paragraphs. Reading a document costs more than writing it.
 
 ## Trademarks
 
