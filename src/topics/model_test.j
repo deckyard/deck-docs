@@ -7,7 +7,8 @@
 #   jennifer test src/docs_test.j
 
 # A one-pixel PNG, for the picture tests.
-def const PNG_DOT as string init "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+def const PNG_DOT as string init "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ" +
+    "AAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 func testConstructorsFillDefaults() {
     def d as Document init newDocument();
@@ -219,7 +220,7 @@ func checkBad(which as string) {
     checkDocument(badDocument($which));
 }
 
-# Every rule a writer used to apply on its own, each one now in checkDocument.
+# Every rule checkDocument applies for all writers.
 def const BAD_DOCUMENTS as list of string init [
     "pageWidth",
     "pageHuge",

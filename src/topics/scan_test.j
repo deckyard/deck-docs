@@ -3,8 +3,7 @@
 # pragma-jennifer-version: >=0.29.0
 
 # docs - white-box tests for the scan topic. The fixtures are spreadsheet
-# markup from the deck this scanner was forked from, kept for its boundary
-# cases (<c> against <cols>).
+# markup, kept for its boundary cases (<c> against <cols>).
 # Spliced into docs_test.j via include - run with:
 #   jennifer test src/docs_test.j
 
@@ -71,13 +70,15 @@ func testChildNodesSkipsCommentsAndInstructions() {
 }
 
 func testChildNodesSkipsCdata() {
-    def kids as list of Node init rootChildren("<sheetData><![CDATA[<row />]]><cols /></sheetData>");
+    def kids as list of Node init rootChildren("<sheetData><![CDATA[<row />]]><cols />" +
+        "</sheetData>");
     testing.assertEqual(len($kids), 1);
     testing.assertEqual($kids[0].name, "cols");
 }
 
 func testChildNodesIsNotFooledByAGreaterThanInAnAttribute() {
-    def kids as list of Node init rootChildren("<sheetData><row desc=\"a > b\" /><cols /></sheetData>");
+    def kids as list of Node init rootChildren("<sheetData><row desc=\"a > b\" /><cols />" +
+        "</sheetData>");
     testing.assertEqual(len($kids), 2);
     testing.assertEqual($kids[0].name, "row");
     testing.assertEqual($kids[1].name, "cols");
@@ -135,7 +136,8 @@ func testNodeAttrIsEmptyWhenAbsent() {
 }
 
 func testNodeAttrIgnoresAPrefixAndResolvesEntities() {
-    def src as bytes init buffer("<row xmlns:office=\"o\"><c office:value=\"47.2692\" desc=\"a &amp; b\" /></row>");
+    def src as bytes init buffer("<row xmlns:office=\"o\"><c office:value=\"47.2692\" desc=\"a " +
+        "&amp; b\" /></row>");
     def root as Node init rootNode($src);
     def kids as list of Node init childNodes($src, $root.openEnd, $root.innerEnd);
     # ODS prefixes everything, so a lookup for "value" has to find
@@ -170,7 +172,8 @@ func testFindChildAndFindChildren() {
 }
 
 func testFindChildMatchesOnTheLocalName() {
-    def src as bytes init buffer("<table:table xmlns:table=\"t\"><table:table-row /></table:table>");
+    def src as bytes init buffer("<table:table xmlns:table=\"t\"><table:table-row />" +
+        "</table:table>");
     def root as Node init rootNode($src);
     def kids as list of Node init childNodes($src, $root.openEnd, $root.innerEnd);
     testing.assertTrue(isNode(findChild($kids, "table-row")));

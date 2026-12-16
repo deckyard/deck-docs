@@ -6,12 +6,11 @@
 # Spliced into docs.j via include - not a standalone module.
 #
 # Every function here returns a string and holds no state. That is the whole
-# design, and it is the second attempt: the first wrapped the pieces in an
-# `Emitter` struct that each builder took and returned. Under value semantics
-# that copies the accumulated list on every call, so writing a document was
+# design. An `Emitter` struct that each builder takes and returns would, under
+# value semantics, copy the accumulated list on every call, making a document
 # quadratic in its own length - 8 000 appends measured 14 792 ms threaded
-# against 4 ms appending into a local list. Writing a 400-row
-# spreadsheet took 12.1 s (measured in @deckyard/sheets).
+# against 4 ms appending into a local list, and a 400-row spreadsheet 12.1 s
+# (measured in @deckyard/sheets).
 #
 # So the rule a writer follows is: keep the `list of string` as a local, append
 # into it with `$parts[] = ...` (amortised O(1) in place), and call these to
@@ -19,7 +18,8 @@
 # it must never be handed the accumulator.
 
 /** The XML declaration both formats open every part with. */
-def const XML_DECLARATION as string init "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>";
+def const XML_DECLARATION as string init "<?xml version=\"1.0\" encoding=\"UTF-8\" " +
+    "standalone=\"yes\"?>";
 
 /**
  * An opening tag with no attributes.
