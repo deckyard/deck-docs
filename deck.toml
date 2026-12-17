@@ -1,6 +1,6 @@
 [package]
 name = "@deckyard/docs"
-version = "0.1.0"
+version = "0.2.0"
 description = "Read, edit and write word-processing documents - DOCX, ODT and RTF - over one document model, with a doctree bridge"
 license = "LGPL-3.0-only"
 authors = ["mplx <mplx@jennifer-lang.dev>"]
