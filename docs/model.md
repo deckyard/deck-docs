@@ -15,6 +15,14 @@ write.
 | `"paragraph"` | `inlines`, a role in `style`, an alignment, and list membership |
 | `"table"` | `rows` of cells, each holding blocks; `headerRows` |
 | `"pagebreak"` | nothing |
+| `"toc"` | a table of contents: `level` the deepest heading level it lists (1 to 6), `inlines` its title (plain text, none for no title) |
+
+A table of contents stands in the body, not in a table or a note. The
+writers write it as the format's own contents field, filled with the
+document's headings down to its depth (top level, outside tables) but
+without page numbers: the word processor adds those when it updates the
+field (Word asks when it opens a DOCX). The readers read such a field back as
+one `"toc"` block, its entries left out, since they are the headings again.
 
 A paragraph's `style` is its role, not a format's style name:
 
@@ -76,7 +84,9 @@ docs.save($d, "report.docx");
 
 A table cell covered by a span from the left or from above is left out of its
 row, as in HTML; the writers put the covered cells back where a format needs
-them.
+them. A row that ends before a column covered from above is written with empty
+cells up to it, which read back as cells. A cell spanning columns over one
+covered from above is refused.
 
 ## Pages
 

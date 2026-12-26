@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # docs - a doctree (Markdown, reStructuredText, MyST) into the document model.
 # Spliced into docs.j via include - not a standalone module.
@@ -35,22 +35,17 @@ def struct TreeContext {
 };
 
 /**
- * Convert a doctree into a document. A tree with images needs their data:
- * use `fromDoctreeWith`.
+ * What converting a doctree or Markdown takes beside the source.
  *
- * @param tree {doctree.Node} a `"document"` node (or any block node)
- * @return {Document} the document
- * @throws {Error} kind "docs" for an image, a node kind this deck cannot hold,
- *   or a result `checkDocument` refuses; kind "limit" past one of its caps
- * @example
- *   def d as docs.Document init docs.fromDoctree(markdown.parse("# Hi\n\nText.\n"));
+ * @field images {map of string to bytes} picture data by image URL, as the source writes it
  */
-export func fromDoctree(tree as doctree.Node) as Document {
-    return fromDoctreeWith($tree, {});
-}
+export def struct TreeOptions {
+    images as map of string to bytes init {}
+};
 
 /**
- * Convert a doctree into a document, with the picture data for its images.
+ * Convert a doctree into a document. A tree with images needs their data in
+ * the options.
  *
  * Mapping: headings, paragraphs, code blocks (one `"code"` paragraph, lines
  * as breaks), lists (one `ListDef` each; an item's later paragraphs follow it
@@ -61,28 +56,29 @@ export func fromDoctree(tree as doctree.Node) as Document {
  * Raw HTML is kept as text: a block as a `"code"` paragraph, inline as text.
  *
  * @param tree {doctree.Node} a `"document"` node (or any block node)
- * @param images {map of string to bytes} picture data by image URL, as the tree writes it
+ * @param opts? {TreeOptions} the picture data (optional)
  * @return {Document} the document
- * @throws {Error} kind "docs" for an image whose URL `images` lacks, picture
+ * @throws {Error} kind "docs" for an image whose URL `opts.images` lacks, picture
  *   data that is not a PNG, JPEG or GIF, a node kind this deck cannot hold,
  *   or a result `checkDocument` refuses (a span past a table's end); kind
  *   "limit" past one of its caps
  * @example
  *   def tree as doctree.Node init markdown.parse(fs.readString("README.md"));
- *   def d as docs.Document init docs.fromDoctreeWith($tree,
- *       {"logo.png": fs.readBytes("logo.png")});
+ *   def d as docs.Document init docs.fromDoctree($tree,
+ *       docs.TreeOptions{images: {"logo.png": fs.readBytes("logo.png")}});
  */
-export func fromDoctreeWith(tree as doctree.Node, images as map of string to bytes) as Document {
+export func fromDoctree(tree as doctree.Node, opts? as TreeOptions) as Document {
     def d as Document init newDocument();
     def names as map of string to string init {};
     for (def img in nodesOfKind($tree, "image")) {
         if (maps.has($names, $img.url)) {
             continue;
         }
-        if (not maps.has($images, $img.url)) {
-            fail("no picture data for image " + quoted($img.url) + "; pass it to fromDoctreeWith");
+        if (not maps.has($opts.images, $img.url)) {
+            fail("no picture data for image " + quoted($img.url) +
+                "; pass it in TreeOptions.images");
         }
-        def data as bytes init $images[$img.url];
+        def data as bytes init $opts.images[$img.url];
         def ext as list of string init ["png", "jpeg", "gif"];
         def name as string init "image" + convert.toString(len($d.media) + 1) + "." +
             $ext[pictureInfo($data)[0]];
@@ -122,6 +118,19 @@ export func fromDoctreeWith(tree as doctree.Node, images as map of string to byt
 }
 
 /**
+ * Convert a doctree into a document, with the picture data for its images.
+ *
+ * @param tree {doctree.Node} a `"document"` node (or any block node)
+ * @param images {map of string to bytes} picture data by image URL, as the tree writes it
+ * @return {Document} the document
+ * @throws {Error} what `fromDoctree` throws
+ * @deprecated use `docs.fromDoctree` with `docs.TreeOptions`; removed in 0.4.0
+ */
+export func fromDoctreeWith(tree as doctree.Node, images as map of string to bytes) as Document {
+    return fromDoctree($tree, TreeOptions{images: $images});
+}
+
+/**
  * Every node of a kind in a tree, in document order (pre-order), walked with
  * an explicit stack.
  *
@@ -154,16 +163,17 @@ func nodesOfKind(tree as doctree.Node, kind as string) {
 
 /**
  * Convert Markdown (CommonMark and GFM, through the bundled `markdown` module)
- * into a document. Markdown with images needs `fromMarkdownWith`.
+ * into a document. Markdown with images needs their data in the options.
  *
  * @param md {string} the Markdown source
+ * @param opts? {TreeOptions} the picture data (optional)
  * @return {Document} the document
- * @throws {Error} kind "docs" for an image
+ * @throws {Error} what `markdown.parse` and `fromDoctree` throw
  * @example
  *   fs.writeBytes("notes.docx", docs.writeDocx(docs.fromMarkdown("# Notes\n\n- one\n- two\n")));
  */
-export func fromMarkdown(md as string) as Document {
-    return fromDoctreeWith(markdown.parse($md), {});
+export func fromMarkdown(md as string, opts? as TreeOptions) as Document {
+    return fromDoctree(markdown.parse($md), $opts);
 }
 
 /**
@@ -172,10 +182,11 @@ export func fromMarkdown(md as string) as Document {
  * @param md {string} the Markdown source
  * @param images {map of string to bytes} picture data by image URL
  * @return {Document} the document
- * @throws {Error} kind "docs" for an image whose URL `images` lacks
+ * @throws {Error} what `fromMarkdown` throws
+ * @deprecated use `docs.fromMarkdown` with `docs.TreeOptions`; removed in 0.4.0
  */
 export func fromMarkdownWith(md as string, images as map of string to bytes) as Document {
-    return fromDoctreeWith(markdown.parse($md), $images);
+    return fromMarkdown($md, TreeOptions{images: $images});
 }
 
 /**
@@ -291,6 +302,13 @@ func treeBlock(n as doctree.Node, ctx as TreeContext, depth as int) {
     if ($k == "page_break") {
         return TreeOut{blocks: [pageBreak()], lists: []};
     }
+    if ($k == "toc") {
+        def tocDepth as int init 6;
+        if (maps.has($n.attrs, "depth") and regex.matches('^[1-6]$', $n.attrs["depth"])) {
+            $tocDepth = convert.toInt($n.attrs["depth"]);
+        }
+        return TreeOut{blocks: [contents($tocDepth, $n.title)], lists: []};
+    }
     if ($k == "list") {
         return treeList($n, $ctx, $depth, 0);
     }
@@ -325,18 +343,29 @@ func treeBlock(n as doctree.Node, ctx as TreeContext, depth as int) {
     }
     if ($k == "figure") {
         def blocks as list of Block init [];
+        def lists as list of ListDef init [];
         for (def c in $n.children) {
             if ($c.kind == "image") {
                 $blocks[] = paragraph(treeInlines([$c], plain(), "", $ctx, $depth + 1));
             } elseif ($c.kind == "caption") {
                 $blocks[] = roleOf("caption", $c, $ctx, $depth).blocks[0];
             } else {
-                for (def b in treeBlocks($c.children, $ctx, $depth + 1).blocks) {
+                def sub as TreeContext init $ctx;
+                $sub.firstList = $ctx.firstList + len($lists);
+                def body as list of doctree.Node init [$c];
+                if ($c.kind == "legend") {
+                    $body = $c.children;
+                }
+                def out as TreeOut init treeBlocks($body, $sub, $depth + 1);
+                for (def b in $out.blocks) {
                     $blocks[] = $b;
+                }
+                for (def l in $out.lists) {
+                    $lists[] = $l;
                 }
             }
         }
-        return TreeOut{blocks: $blocks, lists: []};
+        return TreeOut{blocks: $blocks, lists: $lists};
     }
     if ($k == "footnote" or $k == "citation") {
         # Footnotes are converted into Document.notes; a citation has no place in
@@ -365,7 +394,7 @@ func treeBlock(n as doctree.Node, ctx as TreeContext, depth as int) {
 func treeQuote(n as doctree.Node, ctx as TreeContext, depth as int) {
     def blocks as list of Block init [];
     def title as string init $n.title;
-    if ($n.kind == "admonition" and $title == "") {
+    if ($n.kind == "admonition" and $title == "" and $n.lang != "") {
         $title = strings.upper($n.lang[..1]) + $n.lang[1..];
     }
     if ($title != "") {
@@ -384,6 +413,27 @@ func treeQuote(n as doctree.Node, ctx as TreeContext, depth as int) {
 }
 
 /**
+ * A node's numeric attribute.
+ *
+ * @param n {doctree.Node} the node
+ * @param name {string} the attribute
+ * @param missing {int} the value of a node without it
+ * @return {int} the number
+ * @throws {Error} kind "docs" for a value that is not a number
+ */
+func treeNumber(n as doctree.Node, name as string, missing as int) {
+    def raw as string init doctree.attr($n, $name);
+    if ($raw == "") {
+        return $missing;
+    }
+    if (not regex.matches('^-?[0-9]{1,18}$', $raw)) {
+        fail("a doctree " + quoted($n.kind) + " node has the " + $name + " " + quoted($raw) +
+            ", not a number");
+    }
+    return convert.toInt($raw);
+}
+
+/**
  * A list: one definition for it, its items as list paragraphs at `level`, a
  * nested list one level deeper with its own definition.
  *
@@ -397,11 +447,7 @@ func treeList(n as doctree.Node, ctx as TreeContext, depth as int, level as int)
     checkDepth($depth, "a list");
     def ld as ListDef init bullets();
     if ($n.ordered) {
-        def start as int init 1;
-        def s as string init doctree.attr($n, "start");
-        if ($s != "") {
-            $start = math.max(convert.toInt($s), 1);
-        }
+        def start as int init math.max(treeNumber($n, "start", 1), 1);
         def formats as map of string to string init {
             "1": "decimal",
             "a": "lowerLetter",
@@ -452,6 +498,11 @@ func treeList(n as doctree.Node, ctx as TreeContext, depth as int, level as int)
         }
         for (def c in $parts) {
             if ($c.kind == "list") {
+                # an item that opens with no paragraph keeps its bullet on an empty one
+                if ($first) {
+                    $blocks[] = listItem($id, $level, $prefix);
+                    $first = false;
+                }
                 def sub as TreeContext init $ctx;
                 $sub.firstList = $ctx.firstList + len($lists);
                 def nested as TreeOut init treeList($c, $sub, $depth + 1, math.min($level + 1, 8));
@@ -471,6 +522,9 @@ func treeList(n as doctree.Node, ctx as TreeContext, depth as int, level as int)
                 $blocks[] = listItem($id, $level, $inl);
                 $first = false;
                 continue;
+            }
+            if ($first) {
+                $blocks[] = listItem($id, $level, $prefix);
             }
             def sub as TreeContext init $ctx;
             $sub.firstList = $ctx.firstList + len($lists);
@@ -512,14 +566,8 @@ func treeTable(n as doctree.Node, ctx as TreeContext, depth as int) {
                 }
             }
             def cl as Cell init cell($blocks);
-            def cs as string init doctree.attr($c, "colspan");
-            def rs as string init doctree.attr($c, "rowspan");
-            if ($cs != "") {
-                $cl.colspan = math.max(convert.toInt($cs), 1);
-            }
-            if ($rs != "") {
-                $cl.rowspan = math.max(convert.toInt($rs), 1);
-            }
+            $cl.colspan = math.max(treeNumber($c, "colspan", 1), 1);
+            $cl.rowspan = math.max(treeNumber($c, "rowspan", 1), 1);
             $cells[] = $cl;
             for (def l in $out.lists) {
                 $lists[] = $l;
@@ -527,12 +575,7 @@ func treeTable(n as doctree.Node, ctx as TreeContext, depth as int) {
         }
         $rows[] = Row{cells: $cells};
     }
-    def header as int init 1;
-    def hr as string init doctree.attr($n, "headerRows");
-    if ($hr != "") {
-        $header = convert.toInt($hr);
-    }
-    $header = math.min(math.max($header, 0), len($rows));
+    def header as int init math.min(math.max(treeNumber($n, "headerRows", 1), 0), len($rows));
     def blocks as list of Block init [];
     if ($n.title != "") {
         $blocks[] = styledParagraph("caption", [text($n.title)]);

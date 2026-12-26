@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # docs - the DOCX (Office Open XML WordprocessingML) writer.
 # Spliced into docs.j via include - not a standalone module.
@@ -96,32 +96,42 @@ export func writeDocx(d as Document) as bytes {
         notes: len($d.notes),
         textWidth: $d.page.width - $d.page.marginLeft - $d.page.marginRight
     };
+    def body as string init docxDocument($d, $ctx);
+    def drawn as int init docxPictures($body);
     def members as list of archive.Entry init [];
     $members[] = member("[Content_Types].xml", docxContentTypes($d));
     $members[] = member("_rels/.rels", docxPackageRels());
     $members[] = member("docProps/core.xml", docxCore($d.meta));
     $members[] = member("docProps/app.xml", docxApp());
-    $members[] = member("word/document.xml", docxDocument($d, $ctx));
+    $members[] = member("word/document.xml", docxNumber($body, 0));
     $members[] = member("word/_rels/document.xml.rels", docxPartRels($ctx, true, $d));
     $members[] = member("word/styles.xml", docxStyles($d.fonts));
-    $members[] = member("word/settings.xml", docxSettings($d.meta.language));
+    $members[] = member(
+        "word/settings.xml",
+        docxSettings($d.meta.language, hasContents($d.blocks)));
     if (len($d.lists) > 0) {
         $members[] = member("word/numbering.xml", docxNumbering($d.lists));
     }
     if (len($d.notes) > 0) {
-        $members[] = member("word/footnotes.xml", docxFootnotes($d.notes, $ctx));
+        def notes as string init docxFootnotes($d.notes, $ctx);
+        $members[] = member("word/footnotes.xml", docxNumber($notes, $drawn));
+        $drawn = $drawn + docxPictures($notes);
         $members[] = member("word/_rels/footnotes.xml.rels", docxPartRels($ctx, false, $d));
     }
     if (len($d.header) > 0) {
-        $members[] = member("word/header1.xml", docxHeaderFooter("hdr", $d.header, $ctx));
+        def header as string init docxHeaderFooter("hdr", $d.header, $ctx);
+        $members[] = member("word/header1.xml", docxNumber($header, $drawn));
+        $drawn = $drawn + docxPictures($header);
         $members[] = member("word/_rels/header1.xml.rels", docxPartRels($ctx, false, $d));
     }
     if (len($d.footer) > 0) {
-        $members[] = member("word/footer1.xml", docxHeaderFooter("ftr", $d.footer, $ctx));
+        $members[] = member(
+            "word/footer1.xml",
+            docxNumber(docxHeaderFooter("ftr", $d.footer, $ctx), $drawn));
         $members[] = member("word/_rels/footer1.xml.rels", docxPartRels($ctx, false, $d));
     }
     for (def m in $d.media) {
-        $members[] = binaryMember("word/media/" + $m.name, $m.data);
+        $members[] = binaryMember("word/media/" + partSegment($m.name, false), $m.data);
     }
     return zipOf($members);
 }
@@ -230,6 +240,19 @@ func docxContentTypes(d as Document) {
     if (len($d.footer) > 0) {
         $p[] = "<Override PartName=\"/word/footer1.xml\" ContentType=\"" + $wml + "footer+xml\"/>";
     }
+    # A picture whose extension has no Default of its type names its own.
+    for (def i in 0..len($d.media)) {
+        def ext as string init strings.trimPrefix($d.media[$i].contentType, "image/");
+        def low as string init strings.lower($d.media[$i].name);
+        if (strings.endsWith($low, "." + $ext) or
+            ($ext == "jpeg" and
+            strings.endsWith($low, ".jpg"))) {
+            continue;
+        }
+        $p[] = "<Override PartName=\"/word/media/" +
+            xmlEscape(partSegment($d.media[$i].name, false)) + "\" ContentType=\"" +
+            $d.media[$i].contentType + "\"/>";
+    }
     $p[] = "</Types>";
     return strings.join($p, "");
 }
@@ -284,7 +307,7 @@ func docxPartRels(ctx as DocxContext, main as bool, d as Document) {
     }
     for (def i in 0..len($ctx.media)) {
         $p[] = "<Relationship Id=\"rIdImg" + convert.toString($i + 1) + "\" Type=\"" + REL +
-            "image\" Target=\"media/" + xmlEscape($ctx.media[$i]) + "\"/>";
+            "image\" Target=\"media/" + xmlEscape(partSegment($ctx.media[$i], false)) + "\"/>";
     }
     for (def k in 0..len($ctx.links)) {
         $p[] = "<Relationship Id=\"rIdLink" + convert.toString($k + 1) + "\" Type=\"" + REL +
@@ -347,15 +370,21 @@ func docxApp() {
 }
 
 /**
- * `word/settings.xml`: the document language, when set.
+ * `word/settings.xml`: the document language, when set, and for a document
+ * with a table of contents the request to update its fields when opened
+ * (Word asks first), which fills in the page numbers.
  *
  * @param language {string} a BCP 47 tag, or `""`
+ * @param update {bool} whether to ask for the fields to be updated
  * @return {string} the part
  */
-func docxSettings(language as string) {
+func docxSettings(language as string, update as bool) {
     def body as string init "";
+    if ($update) {
+        $body = "<w:updateFields w:val=\"true\"/>";
+    }
     if ($language != "") {
-        $body = "<w:themeFontLang w:val=\"" + xmlEscape($language) + "\"/>";
+        $body = $body + "<w:themeFontLang w:val=\"" + xmlEscape($language) + "\"/>";
     }
     return XML_DECL + "<w:settings xmlns:w=\"" + NS_W + "\">" + $body + "</w:settings>";
 }
@@ -491,10 +520,70 @@ func docxBlocks(
             $p[] = docxParagraph($blocks[$i], $ctx, "", $header);
         } elseif ($kind == "table") {
             $p[] = docxTable($blocks[$i], $ctx, $depth);
+        } elseif ($kind == "toc") {
+            $p[] = docxContents($blocks[$i], contentsEntries($blocks, $blocks[$i].level));
         } else {
             $p[] = "<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>";
         }
     }
+    return strings.join($p, "");
+}
+
+/**
+ * Whether blocks hold a table of contents (only the top level can).
+ *
+ * @param blocks {list of Block} the document's blocks
+ * @return {bool} true when one is a `"toc"` block
+ */
+func hasContents(blocks as list of Block) {
+    for (def b in $blocks) {
+        if ($b.kind == "toc") {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * A table of contents: a content control Word knows as one (its gallery
+ * "Table of Contents"), holding the title and a `TOC` field whose result
+ * lists the headings, without page numbers until the field is updated.
+ *
+ * @param b {Block} the `"toc"` block
+ * @param entries {list of Block} the headings it lists
+ * @return {string} the `w:sdt` element
+ */
+func docxContents(b as Block, entries as list of Block) {
+    def p as list of string init [
+        "<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val=\"Table of Contents\"/>" +
+            "<w:docPartUnique/></w:docPartObj></w:sdtPr><w:sdtContent>"
+    ];
+    if (len($b.inlines) > 0) {
+        $p[] = "<w:p><w:pPr><w:pStyle w:val=\"TOCHeading\"/></w:pPr><w:r>" +
+            "<w:t xml:space=\"preserve\">" + xmlEscape(inlinesText($b.inlines)) +
+            "</w:t></w:r></w:p>";
+    }
+    def begin as string init "<w:r><w:fldChar w:fldCharType=\"begin\" w:dirty=\"true\"/></w:r>" +
+        "<w:r><w:instrText xml:space=\"preserve\"> TOC \\o \"1-" +
+        convert.toString($b.level) + "\" \\h \\z \\u </w:instrText></w:r>" +
+        "<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>";
+    def end as string init "<w:r><w:fldChar w:fldCharType=\"end\"/></w:r>";
+    if (len($entries) == 0) {
+        $p[] = "<w:p><w:pPr><w:pStyle w:val=\"TOC1\"/></w:pPr>" + $begin + $end + "</w:p>";
+    }
+    for (def i in 0..len($entries)) {
+        def runs as string init "<w:r><w:t xml:space=\"preserve\">" +
+            xmlEscape(inlinesText($entries[$i].inlines)) + "</w:t></w:r>";
+        if ($i == 0) {
+            $runs = $begin + $runs;
+        }
+        if ($i == len($entries) - 1) {
+            $runs = $runs + $end;
+        }
+        $p[] = "<w:p><w:pPr><w:pStyle w:val=\"TOC" + convert.toString($entries[$i].level) +
+            "\"/></w:pPr>" + $runs + "</w:p>";
+    }
+    $p[] = "</w:sdtContent></w:sdt>";
     return strings.join($p, "");
 }
 
@@ -634,7 +723,7 @@ func docxInline(x as Inline, ctx as DocxContext, header as bool) {
                 "</w:t></w:r>";
         }
         def pieces as list of string init [];
-        def lines as list of string init strings.split($x.text, "\n");
+        def lines as list of string init strings.split(lineFeeds($x.text), "\n");
         for (def li in 0..len($lines)) {
             if ($li > 0) {
                 $pieces[] = "<w:br/>";
@@ -646,7 +735,7 @@ func docxInline(x as Inline, ctx as DocxContext, header as bool) {
                 }
                 if ($cells[$ci] != "") {
                     $pieces[] = "<w:t xml:space=\"preserve\">" +
-                        xmlEscape(strings.replace($cells[$ci], "\r", "")) +
+                        xmlEscape($cells[$ci]) +
                         "</w:t>";
                 }
             }
@@ -727,6 +816,40 @@ func docxRunProps(s as RunStyle, linked as bool, header as bool) {
 }
 
 /**
+ * Stands where a drawing's number goes until its part is finished: a
+ * character no document can hold. Each drawing has three.
+ */
+def const DOCX_MARK as string init "\u0001";
+
+/**
+ * How many drawings a part holds, before `docxNumber`.
+ *
+ * @param text {string} the part with placeholders
+ * @return {int} the count
+ */
+func docxPictures(text as string) {
+    return strings.count($text, DOCX_MARK) // 3;
+}
+
+/**
+ * Number a finished part's drawings, so each has an id of its own, also when
+ * one picture is shown twice.
+ *
+ * @param text {string} the part with placeholders
+ * @param before {int} how many drawings the parts before it hold
+ * @return {string} the part
+ */
+func docxNumber(text as string, before as int) {
+    def pieces as list of string init strings.split($text, DOCX_MARK);
+    def out as list of string init [$pieces[0]];
+    for (def i in 1..len($pieces)) {
+        $out[] = convert.toString($before + ($i - 1) // 3 + 1);
+        $out[] = $pieces[$i];
+    }
+    return strings.join($out, "");
+}
+
+/**
  * An inline picture.
  *
  * @param x {Inline} the `"image"` inline
@@ -739,12 +862,11 @@ func docxDrawing(x as Inline, ctx as DocxContext) {
     def cy as string init convert.toString($ctx.sizes[$idx][1] * EMU_PER_PX);
     return "<w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">" +
         "<wp:extent cx=\"" + $cx + "\" cy=\"" + $cy + "\"/>" + "<wp:docPr id=\"" +
-        convert.toString($idx + 1) +
-        "\" name=\"Picture " + convert.toString($idx + 1) + "\" descr=\"" + xmlEscape($x.text) +
+        DOCX_MARK + "\" name=\"Picture " + DOCX_MARK + "\" descr=\"" + xmlEscape($x.text) +
         "\"/>" +
         "<a:graphic>" +
         "<a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">" +
-        "<pic:pic><pic:nvPicPr><pic:cNvPr id=\"" + convert.toString($idx + 1) + "\" name=\"" +
+        "<pic:pic><pic:nvPicPr><pic:cNvPr id=\"" + DOCX_MARK + "\" name=\"" +
         xmlEscape($x.media) + "\"/><pic:cNvPicPr/></pic:nvPicPr>" +
         "<pic:blipFill><a:blip r:embed=\"rIdImg" +
         convert.toString($idx + 1) + "\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>" +
@@ -770,6 +892,8 @@ func docxTable(b as Block, ctx as DocxContext, depth as int) {
     # above, and span[c] the width of that span.
     def covered as list of int init [];
     def span as list of int init [];
+    # how many columns are covered from above in the next row
+    def open as int init 0;
     def width as int init 0;
     def rowsXml as list of string init [];
     for (def ri in 0..len($b.rows)) {
@@ -777,14 +901,26 @@ func docxTable(b as Block, ctx as DocxContext, depth as int) {
         def cells as list of string init [];
         def col as int init 0;
         def k as int init 0;
-        while ($k < $n or ($col < len($covered) and $covered[$col] > 0)) {
+        # the covered columns this row has not reached yet
+        def left as int init $open;
+        while ($k < $n or $left > 0) {
             if ($col < len($covered) and $covered[$col] > 0) {
                 def w as int init $span[$col];
                 $cells[] = "<w:tc><w:tcPr>" + gridSpan($w) + "<w:vMerge/></w:tcPr><w:p/></w:tc>";
                 for (def c in $col..$col + $w) {
                     $covered[$c] = $covered[$c] - 1;
+                    if ($covered[$c] == 0) {
+                        $open = $open - 1;
+                    }
                 }
+                $left = $left - $w;
                 $col = $col + $w;
+                continue;
+            }
+            if ($k >= $n) {
+                # the row ends before a covered column: an empty cell up to it
+                $cells[] = "<w:tc><w:tcPr></w:tcPr><w:p/></w:tc>";
+                $col = $col + 1;
                 continue;
             }
             # Spans are within MAX_SPAN, as checkDocument has run.
@@ -801,6 +937,7 @@ func docxTable(b as Block, ctx as DocxContext, depth as int) {
                     $covered[$x] = $rs - 1;
                     $span[$x] = $cs;
                 }
+                $open = $open + $cs;
             }
             def isHead as bool init $ri < $b.headerRows;
             $cells[] = "<w:tc><w:tcPr>" + gridSpan($cs) + $merge + "</w:tcPr>" +
@@ -984,6 +1121,21 @@ func docxStyles(fonts as Fonts) {
             "<w:keepNext/><w:spacing w:before=\"240\" w:after=\"80\"/><w:outlineLvl w:val=\"" +
                 convert.toString($i) + "\"/>",
             $heading + "<w:b/><w:sz w:val=\"" + convert.toString($sizes[$i]) + "\"/>",
+            "");
+    }
+    $p[] = paraStyle(
+        "TOCHeading",
+        "TOC Heading",
+        "<w:keepNext/><w:spacing w:before=\"240\" w:after=\"80\"/>",
+        $heading + "<w:b/><w:sz w:val=\"32\"/>",
+        "");
+    for (def i in 1..7) {
+        $p[] = paraStyle(
+            "TOC" + convert.toString($i),
+            "toc " + convert.toString($i),
+            "<w:spacing w:after=\"60\"/><w:ind w:left=\"" + convert.toString(($i - 1) * 220) +
+                "\"/>",
+            "",
             "");
     }
     $p[] = "<w:style w:type=\"character\" w:styleId=\"Hyperlink\"><w:name w:val=\"Hyperlink\"/>" +

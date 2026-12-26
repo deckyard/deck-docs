@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # docs - white-box tests for the model topic.
 # Spliced into docs_test.j via include - run with:
@@ -134,6 +134,12 @@ func badDocument(which as string) {
     } elseif ($which == "rowspanPast") {
         $c.rowspan = 2;
         $d.blocks[] = table([Row{cells: [$c]}], 0);
+    } elseif ($which == "spanOverlap") {
+        def tall as Cell init $c;
+        $tall.rowspan = 2;
+        def wide as Cell init $c;
+        $wide.colspan = 2;
+        $d.blocks[] = table([Row{cells: [$c, $tall]}, Row{cells: [$wide]}], 0);
     } elseif ($which == "spanZero") {
         $c.colspan = 0;
         $d.blocks[] = table([Row{cells: [$c]}], 0);
@@ -230,6 +236,7 @@ def const BAD_DOCUMENTS as list of string init [
     "noRows",
     "emptyRow",
     "rowspanPast",
+    "spanOverlap",
     "spanZero",
     "size",
     "color",
@@ -367,4 +374,131 @@ func testDocumentFontsDefaultToTheWritersAndRefuseASemicolon() {
         ["Arial", "Times New Roman", "Courier New"]);
     checkBodyFont("Arial");
     testing.assertThrowsArgs("checkBodyFont", ["A;B"], "docs");
+}
+
+func testContentsBlock() {
+    def b as Block init contents(2, "Contents");
+    testing.assertEqual($b.kind, "toc");
+    testing.assertEqual($b.level, 2);
+    testing.assertEqual(inlinesText($b.inlines), "Contents");
+    testing.assertEqual(len(contents(3, "").inlines), 0);
+    testing.assertThrowsArgs("contentsOf", [0], "docs");
+    testing.assertThrowsArgs("contentsOf", [7], "docs");
+    def d as Document init newDocument();
+    $d.blocks = [$b, heading(1, [text("One")]), paragraph([text("Body")])];
+    checkDocument($d);
+    testing.assertEqual(plainText($d), "One\nBody");
+}
+
+func testCheckDocumentRefusesContentsInATable() {
+    def d as Document init newDocument();
+    $d.blocks = [table([Row{cells: [cell([contents(3, "")])]}], 0)];
+    testing.assertThrowsArgs("checkDocument", [$d], "docs");
+    def linked as Block init contents(3, "");
+    $linked.inlines = [link("x", "https://example.org/")];
+    $d.blocks = [$linked];
+    testing.assertThrowsArgs("checkDocument", [$d], "docs");
+}
+
+func contentsOf(n as int) {
+    contents($n, "");
+}
+
+/**
+ * A cell of one word with spans, for the grid tests.
+ *
+ * @param s {string} the word
+ * @param colspan {int} the columns it spans
+ * @param rowspan {int} the rows it spans
+ * @return {Cell} the cell
+ */
+func gridCell(s as string, colspan as int, rowspan as int) {
+    def c as Cell init cell([paragraph([text($s)])]);
+    $c.colspan = $colspan;
+    $c.rowspan = $rowspan;
+    return $c;
+}
+
+func testAShortRowKeepsTheColumnsCoveredAfterIt() {
+    def d as Document init newDocument();
+    $d.blocks[] = table(
+        [
+            Row{cells: [gridCell("a", 1, 1), gridCell("b", 1, 1), gridCell("x", 2, 3)]},
+            Row{cells: [gridCell("c", 1, 1)]},
+            Row{cells: [gridCell("d", 1, 1), gridCell("e", 1, 1)]}
+        ],
+        0);
+    $d.blocks[] = paragraph([text("between")]);
+    $d.blocks[] = table(
+        [
+            Row{cells: [gridCell("a", 1, 1), gridCell("x", 1, 2)]},
+            Row{cells: []},
+            Row{cells: [gridCell("d", 1, 1), gridCell("e", 1, 1)]}
+        ],
+        0);
+    for (def format in ["docx", "odt", "rtf"]) {
+        def r as Document init read(write($d, $format));
+        def t as Block init $r.blocks[0];
+        testing.assertEqual($t.rows[0].cells[2].rowspan, 3);
+        testing.assertEqual($t.rows[0].cells[2].colspan, 2);
+        # the gap before the covered columns reads back as an empty cell
+        testing.assertEqual(len($t.rows[1].cells), 2);
+        testing.assertEqual(len($t.rows[2].cells), 2);
+        def u as Block init $r.blocks[2];
+        testing.assertEqual(len($u.rows), 3);
+        testing.assertEqual($u.rows[0].cells[1].rowspan, 2);
+    }
+}
+
+func testGapsCountAgainstTheCellCap() {
+    # one column spanning 1000 rows past 199 more: each row under it has a gap
+    def first as list of Cell init [];
+    for (def i in 0..199) {
+        $first[] = gridCell("", 1, 1);
+    }
+    $first[] = gridCell("", 1, 1000);
+    def rows as list of Row init [Row{cells: $first}];
+    for (def i in 1..1000) {
+        $rows[] = Row{cells: []};
+    }
+    def d as Document init newDocument();
+    $d.blocks[] = table($rows, 0);
+    checkDocument($d);
+    $d.blocks[] = $d.blocks[0];
+    testing.assertThrowsArgs("checkDocument", [$d], "limit");
+}
+
+func testPictureNamesSurviveEveryPackage() {
+    def png as bytes init encoding.fromText("base64", PNG_DOT);
+    def names as list of string init [
+        "photo",
+        "a:b.png",
+        "my photo.png",
+        "my%20photo.png",
+        "x.jpe",
+        "50%.png",
+        "a#b?.png",
+        "ä&'.png"
+    ];
+    def d as Document init newDocument();
+    for (def n in $names) {
+        $d = addMedia($d, $n, $png, 0, 0);
+        $d.blocks[] = paragraph([image($n, $n)]);
+    }
+    for (def format in ["docx", "odt"]) {
+        def r as Document init read(write($d, $format));
+        def got as list of string init [];
+        for (def b in $r.blocks) {
+            $got[] = $b.inlines[0].media;
+        }
+        testing.assertEqual($got, $names);
+    }
+}
+
+func testALoneCarriageReturnIsALineEnd() {
+    def d as Document init newDocument();
+    $d.blocks[] = paragraph([text("one\rtwo\r\nthree")]);
+    for (def format in ["docx", "odt", "rtf"]) {
+        testing.assertEqual(plainText(read(write($d, $format))), "one\ntwo\nthree");
+    }
 }

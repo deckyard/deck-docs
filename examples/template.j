@@ -1,7 +1,7 @@
 #!/usr/bin/env -S jennifer run
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 /**
  * template example - fill an invoice template.
@@ -34,10 +34,10 @@ def items as list of map of string to string init [
     {"name": "Pen", "qty": "2"},
     {"name": "Ink", "qty": "1"}
 ];
-def out as bytes init docs.fillDocxWith(
+def out as bytes init docs.fillDocx(
     $tpl,
     {"number": "7", "customer": "Ada Lovelace"},
-    {"items": $items});
+    docs.FillOptions{rows: {"items": $items}});
 def file as string init path.join($dir, "invoice-7.docx");
 fs.writeBytes($file, $out);
 io.printf("%s\n", docs.plainText(docs.open($file)));

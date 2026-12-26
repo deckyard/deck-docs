@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # docs - the ODT (OpenDocument text) reader.
 # Spliced into docs.j via include - not a standalone module.
@@ -191,11 +191,15 @@ def struct OdtInlinesOut {
  * The pictures a package's frames refer to.
  *
  * @field media {list of Media} the pictures, in first-use order
- * @field names {map of string to string} a reference to its media name, `""` when unsupported
+ * @field names {map of string to string} a reference and size (`odtMediaKey`)
+ *   to its media name, `""` when unsupported
+ * @field shown {map of string to string} a member and size in pixels to its media name,
+ *   and a member alone to the first one
  */
 def struct OdtMediaScan {
     media as list of Media,
-    names as map of string to string
+    names as map of string to string,
+    shown as map of string to string
 };
 
 /**
@@ -304,7 +308,7 @@ func odtReadParts(parts as map of string to bytes) {
     if (not isNode($textNode)) {
         fail("not an ODT document: the body holds no office:text");
     }
-    def scanned as OdtMediaScan init OdtMediaScan{media: [], names: {}};
+    def scanned as OdtMediaScan init OdtMediaScan{media: [], names: {}, shown: {}};
     $scanned = odtScanMedia($content, $parts, $scanned);
     if (len($styles) > 0) {
         $scanned = odtScanMedia($styles, $parts, $scanned);
@@ -671,8 +675,7 @@ func odtFamilyOf(props as map of string to string, fonts as map of string to str
     } elseif (maps.has($props, "font-family")) {
         $family = odtUnquote($props["font-family"]);
     }
-    # a semicolon ends a font name in RTF's font table
-    return strings.replace($family, ";", "");
+    return firstFont($family);
 }
 
 /**
@@ -1013,13 +1016,13 @@ func odtRunOf(props as map of string to string, ctx as OdtReadContext) {
     } elseif (maps.has($props, "font-family")) {
         $family = odtUnquote($props["font-family"]);
     }
+    $family = firstFont($family);
     if ($family != "") {
         def lower as string init strings.lower($family);
         $s.code = $fixedPitch or strings.contains($lower, " mono") or
             lists.contains(ODT_MONOSPACE, $lower);
         if (not ($s.code and $family == $ctx.codeFont)) {
-            # a semicolon ends a font name in RTF's font table
-            $s.font = strings.replace($family, ";", "");
+            $s.font = $family;
         }
     }
     return $s;
@@ -1298,6 +1301,24 @@ func odtChangeAt(ranges as list of int, at as int) {
 }
 
 /**
+ * What names a frame's picture: its reference and the size it is shown at, as
+ * written (none when either side is missing).
+ *
+ * @param src {bytes} the part
+ * @param frame {Node} the `draw:frame`
+ * @param href {string} its image's reference
+ * @return {string} the key
+ */
+func odtMediaKey(src as bytes, frame as Node, href as string) {
+    def w as string init nodeAttr($src, $frame, "width");
+    def h as string init nodeAttr($src, $frame, "height");
+    if ($w == "" or $h == "") {
+        return $href;
+    }
+    return $href + "\n" + $w + "\n" + $h;
+}
+
+/**
  * The pictures a part's frames refer to, added to those found so far. A
  * picture that is not a PNG, JPEG or GIF is recorded with no name and left
  * out.
@@ -1312,8 +1333,10 @@ func odtChangeAt(ranges as list of int, at as int) {
 func odtScanMedia(src as bytes, parts as map of string to bytes, found as OdtMediaScan) {
     def out as OdtMediaScan init $found;
     def taken as map of string to bool init {};
+    def held as int init 0;
     for (def m in $out.media) {
         $taken[$m.name] = true;
+        $held = $held + len($m.data);
     }
     for (def frame in elementsNamed($src, 0, len($src), "draw:frame")) {
         def image as Node init findChild(
@@ -1323,11 +1346,16 @@ func odtScanMedia(src as bytes, parts as map of string to bytes, found as OdtMed
             continue;
         }
         def href as string init nodeAttr($src, $image, "href");
-        if ($href == "" or maps.has($out.names, $href) or strings.contains($href, ":") or
-            strings.startsWith($href, "#")) {
+        def key as string init odtMediaKey($src, $frame, $href);
+        if ($href == "" or maps.has($out.names, $key) or strings.startsWith($href, "#") or
+            regex.matches("^[A-Za-z][A-Za-z0-9+.-]*:", $href)) {
             continue;
         }
-        def path as string init strings.trimPrefix($href, "./");
+        # An IRI; one written without its escapes names the member as it is.
+        def path as string init percentDecoded(strings.trimPrefix($href, "./"));
+        if (not maps.has($parts, $path)) {
+            $path = strings.trimPrefix($href, "./");
+        }
         if (not maps.has($parts, $path)) {
             fail("a picture refers to " + quoted($href) + ", which the package does not hold");
         }
@@ -1345,9 +1373,33 @@ func odtScanMedia(src as bytes, parts as map of string to bytes, found as OdtMed
             "gif": "image/gif"
         };
         if (not maps.has($types, $info.format)) {
-            $out.names[$href] = "";
+            $out.names[$key] = "";
             continue;
         }
+        def w as int init $info.width;
+        def h as int init $info.height;
+        def rawW as string init nodeAttr($src, $frame, "width");
+        def rawH as string init nodeAttr($src, $frame, "height");
+        if ($rawW != "" and $rawH != "") {
+            $w = odtUmPx(odtLengthUm($rawW));
+            $h = odtUmPx(odtLengthUm($rawH));
+        }
+        # each side 1 to MAX_PICTURE_PX pixels, as every writer takes it
+        $w = math.max(1, math.min($w, MAX_PICTURE_PX));
+        $h = math.max(1, math.min($h, MAX_PICTURE_PX));
+        # one media per size a picture is shown at; a frame without a size takes
+        # the picture as it was first shown
+        def shownAs as string init $path + "\n" + convert.toString($w) + "\n" +
+            convert.toString($h);
+        if (maps.has($out.shown, $shownAs)) {
+            $out.names[$key] = $out.shown[$shownAs];
+            continue;
+        }
+        if ($key == $href and maps.has($out.shown, $path)) {
+            $out.names[$key] = $out.shown[$path];
+            continue;
+        }
+        $held = countPictures($held, len($parts[$path]));
         def name as string init $path;
         def slash as int init strings.lastIndexOf($name, "/");
         if ($slash >= 0) {
@@ -1365,17 +1417,6 @@ func odtScanMedia(src as bytes, parts as map of string to bytes, found as OdtMed
             $n = $n + 1;
         }
         $taken[$name] = true;
-        def w as int init $info.width;
-        def h as int init $info.height;
-        def rawW as string init nodeAttr($src, $frame, "width");
-        def rawH as string init nodeAttr($src, $frame, "height");
-        if ($rawW != "" and $rawH != "") {
-            $w = odtUmPx(odtLengthUm($rawW));
-            $h = odtUmPx(odtLengthUm($rawH));
-        }
-        # each side 1 to MAX_PICTURE_PX pixels, as every writer takes it
-        $w = math.max(1, math.min($w, MAX_PICTURE_PX));
-        $h = math.max(1, math.min($h, MAX_PICTURE_PX));
         $out.media[] = Media{
             name: $name,
             contentType: $types[$info.format],
@@ -1383,7 +1424,11 @@ func odtScanMedia(src as bytes, parts as map of string to bytes, found as OdtMed
             width: $w,
             height: $h
         };
-        $out.names[$href] = $name;
+        $out.names[$key] = $name;
+        $out.shown[$shownAs] = $name;
+        if (not maps.has($out.shown, $path)) {
+            $out.shown[$path] = $name;
+        }
     }
     return $out;
 }
@@ -1415,7 +1460,7 @@ func odtFlatParagraphs(src as bytes, node as Node, depth as int, room as int) {
     for (def c in childNodes($src, $node.openEnd, $node.innerEnd)) {
         def tag as string init localName($c.name);
         if ($tag == "p" or $tag == "h") {
-            def t as string init odtFlatText($src, $c, $depth + 1, $room - $size);
+            def t as string init strings.trim(odtFlatText($src, $c, $depth + 1, $room - $size));
             $size = $size + len($t);
             $out[] = $t;
         } elseif ($tag == "list" or $tag == "list-item" or $tag == "list-header" or $tag ==
@@ -1436,7 +1481,8 @@ func odtFlatParagraphs(src as bytes, node as Node, depth as int, room as int) {
 }
 
 /**
- * The plain text of a paragraph, spaces collapsed, notes and comments left out.
+ * The text of a paragraph or an element inside one, spaces collapsed, notes
+ * and comments left out.
  *
  * @param src {bytes} the part
  * @param node {Node} the element
@@ -1473,7 +1519,7 @@ func odtFlatText(src as bytes, node as Node, depth as int, room as int) {
         $c = nextChild($src, $at, $node.innerEnd);
     }
     $parts[] = odtChars($src, $at, $node.innerEnd, false);
-    return strings.trim(strings.join($parts, ""));
+    return strings.join($parts, "");
 }
 
 /**
@@ -1585,6 +1631,8 @@ func odtReadBlocks(
             }
         } elseif ($tag == "table") {
             $acc = odtReadTable($src, $c, $ctx, $depth + 1, $acc);
+        } elseif ($tag == "table-of-content" and $depth == 0 and $listId == 0) {
+            $acc = odtReadContents($src, $c, $acc);
         } elseif ($tag == "section" or $tag == "index-body" or $tag == "index-title" or
             $tag == "table-of-content" or $tag == "illustration-index" or $tag == "table-index" or
             $tag == "object-index" or $tag == "user-index" or $tag == "alphabetical-index" or
@@ -1608,6 +1656,43 @@ func odtReadBlocks(
         }
         $c = nextElement($src, $c.end, $limit);
     }
+    return $acc;
+}
+
+/**
+ * Read a table of contents in the body as one `"toc"` block: its depth from
+ * the source's `text:outline-level` (3 without one, at most 6), its title the
+ * text of the body's `text:index-title`. The entries are left out: they are
+ * the document's headings, which a writer lists again.
+ *
+ * @param src {bytes} the part
+ * @param node {Node} the `text:table-of-content` element
+ * @param acc {OdtBlocksOut} the blocks so far
+ * @return {OdtBlocksOut} the blocks with the contents appended
+ * @throws {Error} kind "limit" past a cap
+ */
+func odtReadContents(src as bytes, node as Node, acc as OdtBlocksOut) {
+    def depth as int init 3;
+    def title as string init "";
+    for (def c in childNodes($src, $node.openEnd, $node.innerEnd)) {
+        def tag as string init localName($c.name);
+        if ($tag == "table-of-content-source") {
+            def raw as string init nodeAttr($src, $c, "text:outline-level");
+            if (regex.matches('^[1-9][0-9]?$', $raw)) {
+                $depth = math.min(convert.toInt($raw), 6);
+            }
+        } elseif ($tag == "index-body") {
+            for (def b in childNodes($src, $c.openEnd, $c.innerEnd)) {
+                if (localName($b.name) == "index-title") {
+                    $title = strings.trim(strings.join(
+                        odtFlatParagraphs($src, $b, 1, MAX_TEXT - $acc.used.text),
+                        " "));
+                }
+            }
+        }
+    }
+    $acc.used = odtCharge($acc.used, 1, 0, len($title));
+    $acc.blocks[] = contents($depth, $title);
     return $acc;
 }
 
@@ -1904,15 +1989,20 @@ func odtReadInlines(
             if ($chars > MAX_TEXT) {
                 odtTextLimit();
             }
+            def change as string init "";
+            if ($tracked) {
+                $change = odtChangeAt($ctx.inserts, $c.start);
+            }
             def last as int init len($out) - 1;
-            if ($last >= 0 and $out[$last].kind == "text" and $out[$last].style ==
-                $stack[$top].style and
-                $out[$last].link == $stack[$top].link) {
+            if ($last >= 0 and $out[$last].kind == "text" and $out[$last].change == $change and
+                $out[$last].link == $stack[$top].link and
+                $out[$last].style == $stack[$top].style) {
                 $run[] = $spaces;
             } else {
                 def x as Inline init text($spaces);
                 $x.style = $stack[$top].style;
                 $x.link = $stack[$top].link;
+                $x.change = $change;
                 if (len($run) > 0) {
                     $out = odtJoinRun($out, $run);
                     $run = [];
@@ -1926,6 +2016,9 @@ func odtReadInlines(
             }
             $x.style = $stack[$top].style;
             $x.link = $stack[$top].link;
+            if ($tracked) {
+                $x.change = odtChangeAt($ctx.inserts, $c.start);
+            }
             if (len($run) > 0) {
                 $out = odtJoinRun($out, $run);
                 $run = [];
@@ -1992,12 +2085,13 @@ func odtReadInlines(
             def box as Node init findChild($kids, "text-box");
             if (isNode($img)) {
                 def href as string init nodeAttr($src, $img, "href");
-                if (maps.has($ctx.media, $href) and $ctx.media[$href] != "") {
+                def key as string init odtMediaKey($src, $c, $href);
+                if (maps.has($ctx.media, $key) and $ctx.media[$key] != "") {
                     def alt as string init childText($src, $kids, "desc");
                     if ($alt == "") {
                         $alt = childText($src, $kids, "title");
                     }
-                    def x as Inline init image($ctx.media[$href], $alt);
+                    def x as Inline init image($ctx.media[$key], $alt);
                     $x.link = $stack[$top].link;
                     if (len($run) > 0) {
                         $out = odtJoinRun($out, $run);

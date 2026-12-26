@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # docs - the ODT (OpenDocument text) writer.
 # Spliced into docs.j via include - not a standalone module.
@@ -788,6 +788,18 @@ func odtNamedStyles(fonts as Fonts) {
             "\" style:class=\"text\"><style:text-properties fo:font-size=\"" +
             $sizes[$i] + "\" fo:font-weight=\"bold\"/></style:style>";
     }
+    $p[] = "<style:style style:name=\"Contents_20_Heading\" style:display-name=\"Contents " +
+        "Heading\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" " +
+        "style:class=\"index\"><style:text-properties fo:font-size=\"16pt\" " +
+        "fo:font-weight=\"bold\"/></style:style>";
+    for (def i in 1..7) {
+        def n as string init convert.toString($i);
+        $p[] = "<style:style style:name=\"Contents_20_" + $n + "\" style:display-name=\"Contents " +
+            $n + "\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" " +
+            "style:class=\"index\"><style:paragraph-properties fo:margin-left=\"" +
+            convert.toString(($i - 1) * 4) + "mm\"/>" +
+            "</style:style>";
+    }
     $p[] = "<style:style style:name=\"Internet_20_link\" style:display-name=\"Internet link\" " +
         "style:family=\"text\">" +
         "<style:text-properties fo:color=\"#000080\" style:text-underline-style=\"solid\" " +
@@ -832,8 +844,9 @@ func odtParaStyle(
 
 /**
  * Number the placeholders of a finished part: `T` a table name, `I` a frame
- * name, `N` a note's opening with its number, `L<id>` a list segment's
- * `xml:id` the first time a list appears and `text:continue-list` after.
+ * name, `C` a table of contents' name and `H` its title's, `N` a note's
+ * opening with its number, `L<id>` a list segment's `xml:id` the first time a
+ * list appears and `text:continue-list` after.
  *
  * @param text {string} the part with placeholders
  * @return {string} the part
@@ -847,6 +860,7 @@ func odtNumber(text as string) {
     def tables as int init 0;
     def frames as int init 0;
     def notes as int init 0;
+    def contents as int init 0;
     def lists as map of string to bool init {};
     for (def i in 0..len($pieces)) {
         def s as string init $pieces[$i];
@@ -858,6 +872,11 @@ func odtNumber(text as string) {
         } elseif ($s == "I") {
             $frames = $frames + 1;
             $out[] = "Image" + convert.toString($frames);
+        } elseif ($s == "C") {
+            $contents = $contents + 1;
+            $out[] = "Table of Contents" + convert.toString($contents);
+        } elseif ($s == "H") {
+            $out[] = "Table of Contents" + convert.toString($contents) + "_Head";
         } elseif ($s == "N") {
             $notes = $notes + 1;
             def n as string init convert.toString($notes);
@@ -934,6 +953,8 @@ func odtBlocks(
             $p[] = odtParagraph($blocks[$i], $ctx, $where, $inNote, $depth);
         } elseif ($kind == "table") {
             $p[] = odtTable($blocks[$i], $ctx, $inNote, $depth);
+        } elseif ($kind == "toc") {
+            $p[] = odtContents($blocks[$i], contentsEntries($blocks, $blocks[$i].level));
         } else {
             $p[] = "<text:p text:style-name=\"PB\"/>";
         }
@@ -941,6 +962,45 @@ func odtBlocks(
     if ($open >= 0) {
         $p[] = odtCloseList($open);
     }
+    return strings.join($p, "");
+}
+
+/**
+ * A table of contents: a `text:table-of-content` over the outline down to its
+ * depth, its body listing the headings as they stand (without page numbers
+ * until the word processor updates the index).
+ *
+ * @param b {Block} the `"toc"` block
+ * @param entries {list of Block} the headings it lists
+ * @return {string} the XML
+ */
+func odtContents(b as Block, entries as list of Block) {
+    def title as string init xmlEscape(inlinesText($b.inlines));
+    def p as list of string init [
+        "<text:table-of-content text:name=\"" + ODT_MARK + "C" + ODT_MARK +
+            "\" text:protected=\"true\">" +
+            "<text:table-of-content-source text:outline-level=\"" + convert.toString($b.level) +
+            "\"><text:index-title-template text:style-name=\"Contents_20_Heading\">" + $title +
+            "</text:index-title-template>"
+    ];
+    for (def i in 1..$b.level + 1) {
+        def n as string init convert.toString($i);
+        $p[] = "<text:table-of-content-entry-template text:outline-level=\"" + $n +
+            "\" text:style-name=\"Contents_20_" + $n + "\">" +
+            "<text:index-entry-text/><text:index-entry-tab-stop style:type=\"right\" " +
+            "style:leader-char=\".\"/><text:index-entry-page-number/>" +
+            "</text:table-of-content-entry-template>";
+    }
+    $p[] = "</text:table-of-content-source><text:index-body>";
+    if ($title != "") {
+        $p[] = "<text:index-title text:name=\"" + ODT_MARK + "H" + ODT_MARK + "\"><text:p " +
+            "text:style-name=\"Contents_20_Heading\">" + $title + "</text:p></text:index-title>";
+    }
+    for (def e in $entries) {
+        $p[] = "<text:p text:style-name=\"Contents_20_" + convert.toString($e.level) + "\">" +
+            xmlEscape(inlinesText($e.inlines)) + "</text:p>";
+    }
+    $p[] = "</text:index-body></text:table-of-content>";
     return strings.join($p, "");
 }
 
@@ -969,7 +1029,7 @@ func odtParagraph(b as Block, ctx as OdtContext, where as string, inNote as bool
     if ($b.align != "") {
         $styleName = $ctx.paraStyles[$styleName + "|" + odtAlign($b.align)];
     }
-    def body as string init odtInlines($b.inlines, $ctx, $inNote, $depth);
+    def body as string init odtKeepEnd(odtInlines($b.inlines, $ctx, $inNote, $depth));
     if ($b.style == "heading") {
         return "<text:h text:style-name=\"" + $styleName + "\" text:outline-level=\"" +
             convert.toString($b.level) + "\">" + $body + "</text:h>";
@@ -978,6 +1038,21 @@ func odtParagraph(b as Block, ctx as OdtContext, where as string, inNote as bool
         return "<text:p text:style-name=\"" + $styleName + "\"/>";
     }
     return "<text:p text:style-name=\"" + $styleName + "\">" + $body + "</text:p>";
+}
+
+/**
+ * A paragraph's content with a space at its end as `text:s`: ODF drops a
+ * literal space there, as at the start.
+ *
+ * @param body {string} the written inlines
+ * @return {string} the XML
+ */
+func odtKeepEnd(body as string) {
+    if (not strings.endsWith($body, " ") and not strings.endsWith($body, " </text:span>") and
+        not strings.endsWith($body, "</text:a>")) {
+        return $body;
+    }
+    return regex.replace(" ((?:</text:(?:span|a)>)*)$", $body, "<text:s/>$1");
 }
 
 /**
@@ -1042,7 +1117,7 @@ func odtInline(x as Inline, ctx as OdtContext, inNote as bool, depth as int) {
             return odtSpan(odtTextRun($x.text), odtRunKey($x.style), $ctx);
         }
         def pieces as list of string init [];
-        def lines as list of string init strings.split(strings.replace($x.text, "\r", ""), "\n");
+        def lines as list of string init strings.split(lineFeeds($x.text), "\n");
         for (def li in 0..len($lines)) {
             if ($li > 0) {
                 $pieces[] = "<text:line-break/>";
@@ -1191,7 +1266,7 @@ func odtFrame(x as Inline, ctx as OdtContext) {
         "\" text:anchor-type=\"as-char\" svg:width=\"" + odtCm(odtPxUm($size[0])) +
         "\" svg:height=\"" +
         odtCm(odtPxUm($size[1])) + "\" draw:z-index=\"0\"><draw:image xlink:href=\"Pictures/" +
-        xmlEscape($x.media) +
+        xmlEscape(partSegment($x.media, true)) +
         "\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\" draw:mime-type=\"" +
         $ctx.types[$x.media] + "\"/>" + $desc + "</draw:frame>";
 }
@@ -1210,6 +1285,8 @@ func odtTable(b as Block, ctx as OdtContext, inNote as bool, depth as int) {
     checkDepth($depth + 1, "a table");
     # covered[c] counts the rows column c is still covered by a span from above.
     def covered as list of int init [];
+    # how many columns are covered from above in the next row
+    def open as int init 0;
     def width as int init 0;
     def rowsXml as list of string init [];
     for (def ri in 0..len($b.rows)) {
@@ -1221,10 +1298,22 @@ func odtTable(b as Block, ctx as OdtContext, inNote as bool, depth as int) {
         def col as int init 0;
         def k as int init 0;
         def n as int init len($b.rows[$ri].cells);
-        while ($k < $n or ($col < len($covered) and $covered[$col] > 0)) {
+        # the covered columns this row has not reached yet
+        def left as int init $open;
+        while ($k < $n or $left > 0) {
             if ($col < len($covered) and $covered[$col] > 0) {
                 $cells[] = "<table:covered-table-cell/>";
                 $covered[$col] = $covered[$col] - 1;
+                if ($covered[$col] == 0) {
+                    $open = $open - 1;
+                }
+                $left = $left - 1;
+                $col = $col + 1;
+                continue;
+            }
+            if ($k >= $n) {
+                # the row ends before a covered column: an empty cell up to it
+                $cells[] = "<table:table-cell table:style-name=\"TC\"/>";
                 $col = $col + 1;
                 continue;
             }
@@ -1243,6 +1332,7 @@ func odtTable(b as Block, ctx as OdtContext, inNote as bool, depth as int) {
                 for (def x in $col..$col + $cs) {
                     $covered[$x] = $rs - 1;
                 }
+                $open = $open + $cs;
             }
             def body as string init "<text:p text:style-name=\"" +
                 odtRoleStyle(paragraph([]), $where) + "\"/>";

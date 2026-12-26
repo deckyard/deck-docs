@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # docs - the ZIP container DOCX and ODT are packaged in, over core `archive`.
 # Spliced into docs.j via include - not a standalone module.
@@ -222,7 +222,7 @@ func unzipEntries(raw as bytes, what as string) {
     checkDeclared($raw, $what);
     def entries as list of archive.Entry init [];
     try {
-        $entries = archive.unpackWith(
+        $entries = archive.unpack(
             "zip",
             $raw,
             archive.UnpackOptions{
@@ -238,4 +238,78 @@ func unzipEntries(raw as bytes, what as string) {
         fail("not a " + $what + " file: " + $e.message);
     }
     return $entries;
+}
+
+/** The characters a package part's name holds unescaped (RFC 3986 `pchar`, without `%`). */
+def const PART_CHARS as string init "^[A-Za-z0-9._~!$&'()*+,;=:@-]*$";
+
+/**
+ * A picture name as a segment of a part's name or of a reference to one:
+ * every character a URI segment cannot hold percent-encoded.
+ *
+ * @param name {string} the picture's name
+ * @param iri {bool} whether characters outside ASCII stay as they are, as an IRI allows
+ * @return {string} the segment
+ */
+func partSegment(name as string, iri as bool) {
+    if (regex.matches(PART_CHARS, $name)) {
+        return $name;
+    }
+    def out as list of string init [];
+    for (def ch in strings.chars($name)) {
+        if (regex.matches(PART_CHARS, $ch) or ($iri and convert.toCodepoint($ch) > 0x7F)) {
+            $out[] = $ch;
+            continue;
+        }
+        def hex as string init encoding.toText("hex", encoding.encode("utf-8", $ch));
+        for (def k as int init 0; $k < len($hex); $k = $k + 2) {
+            $out[] = "%" + strings.upper($hex[$k..$k + 2]);
+        }
+    }
+    return strings.join($out, "");
+}
+
+/**
+ * A URI segment or path with its percent-encoding resolved.
+ *
+ * @param s {string} the segment or path
+ * @return {string} the decoded text; `s` itself when an escape is malformed or
+ *   the bytes are not UTF-8
+ */
+func percentDecoded(s as string) {
+    if (not strings.contains($s, "%")) {
+        return $s;
+    }
+    def pieces as list of string init strings.split($s, "%");
+    def out as list of bytes init [encoding.encode("utf-8", $pieces[0])];
+    for (def piece in $pieces[1..]) {
+        if (not regex.matches('^[0-9A-Fa-f]{2}', $piece)) {
+            return $s;
+        }
+        $out[] = encoding.fromText("hex", strings.lower($piece[..2]));
+        $out[] = encoding.encode("utf-8", $piece[2..]);
+    }
+    def text as string init $s;
+    try {
+        $text = encoding.decode("utf-8", binary.join($out));
+    } catch (e) {
+        return $s;
+    }
+    return $text;
+}
+
+/**
+ * The picture name a part's file name stands for: percent-decoded, unless
+ * that is no plain file name.
+ *
+ * @param base {string} the part's file name
+ * @return {string} the name
+ */
+func plainPartName(base as string) {
+    def name as string init percentDecoded($base);
+    if ($name == "" or $name == "." or $name == ".." or regex.matches('[/\\]', $name) or
+        regex.matches(NON_XML, $name)) {
+        return $base;
+    }
+    return $name;
 }

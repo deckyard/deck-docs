@@ -65,10 +65,8 @@ million nodes (core `xml`), and `readRtf` at 4 Mi tokens and 256 MiB of input.
 
 | Function | Returns | Does |
 | --- | --- | --- |
-| `fromDoctree(tree)` | `Document` | A doctree (Markdown, reST, MyST) as a document; no images |
-| `fromDoctreeWith(tree, images)` | `Document` | The same, with picture data by image URL |
-| `fromMarkdown(md)` | `Document` | Markdown through the bundled `markdown` module; no images |
-| `fromMarkdownWith(md, images)` | `Document` | The same, with picture data by image URL |
+| `fromDoctree(tree, opts?)` | `Document` | A doctree (Markdown, reST, MyST) as a document; `TreeOptions` for its pictures |
+| `fromMarkdown(md, opts?)` | `Document` | Markdown through the bundled `markdown` module; `TreeOptions` for its pictures |
 | `toDoctree(d)` | `doctree.Node` | The document as a doctree: grouped lists, quotes, code and definitions, footnotes at the end |
 | `toHtml(d)` | `string` | HTML through `doctree.renderHtml`, pictures as `data:` URIs |
 | `toPdf(d)` | `bytes` | PDF through `doctree.renderPdf`: page size, properties, stand-alone pictures; throws only `"docs"` and `"limit"` |
@@ -77,11 +75,20 @@ million nodes (core `xml`), and `readRtf` at 4 Mi tokens and 256 MiB of input.
 
 | Function | Returns | Does |
 | --- | --- | --- |
-| `fillDocx(b, values)` | `bytes` | Fill the `{{name}}` placeholders of a DOCX |
-| `fillDocxWith(b, values, rows)` | `bytes` | The same, repeating table rows that hold `{{key.field}}` |
-| `fillOdt(b, values)` | `bytes` | Fill the placeholders of an ODT |
-| `fillOdtWith(b, values, rows)` | `bytes` | The same, repeating table rows |
+| `fillDocx(b, values, opts?)` | `bytes` | Fill the `{{name}}` placeholders of a DOCX; `FillOptions` for repeated table rows |
+| `fillOdt(b, values, opts?)` | `bytes` | Fill the placeholders of an ODT, the same way |
 | `placeholders(b)` | `list of string` | The placeholder names a DOCX or ODT holds, in order of first use |
+
+## Deprecated
+
+Removed in 0.4.0:
+
+| Function | Use |
+| --- | --- |
+| `fromDoctreeWith(tree, images)` | `fromDoctree` with `TreeOptions{images: ...}` |
+| `fromMarkdownWith(md, images)` | `fromMarkdown` with `TreeOptions{images: ...}` |
+| `fillDocxWith(b, values, rows)` | `fillDocx` with `FillOptions{rows: ...}` |
+| `fillOdtWith(b, values, rows)` | `fillOdt` with `FillOptions{rows: ...}` |
 
 ## Building a document
 
@@ -93,6 +100,7 @@ million nodes (core `xml`), and `readRtf` at 4 Mi tokens and 256 MiB of input.
 | `heading(level, inlines)` | `Block` | A heading, level 1 to 6 |
 | `listItem(listId, level, inlines)` | `Block` | An item of list `listId` (1-based) at level 0 to 8 |
 | `pageBreak()` | `Block` | A page break |
+| `contents(depth, title)` | `Block` | A table of contents down to heading level `depth` (1 to 6); `title` `""` for none |
 | `table(rows, headerRows)` | `Block` | A table; `headerRows` is 0 to the number of rows |
 | `textTable(cells, headerRows)` | `Block` | A table of plain-text cells |
 | `cell(blocks)` | `Cell` | A cell spanning one row and one column |
@@ -139,13 +147,13 @@ million nodes (core `xml`), and `readRtf` at 4 Mi tokens and 256 MiB of input.
 
 | Field | Meaning |
 | --- | --- |
-| `kind as string` | `"paragraph"`, `"table"` or `"pagebreak"` |
+| `kind as string` | `"paragraph"`, `"table"`, `"pagebreak"` or `"toc"` |
 | `style as string` | `""`, `"heading"`, `"title"`, `"subtitle"`, `"quote"`, `"code"`, `"caption"`, `"term"`, `"definition"`, `"rule"` |
-| `level as int` | A heading's level, 1 to 6 |
+| `level as int` | A heading's level or a table of contents' depth, 1 to 6 |
 | `listId as int` | The list, 1-based; 0 for none |
 | `listLevel as int` | The level in the list, 0 to 8 |
 | `align as string` | `""`, `"center"`, `"right"`, `"justify"` |
-| `inlines as list of Inline` | A paragraph's content |
+| `inlines as list of Inline` | A paragraph's content; a table of contents' title |
 | `rows as list of Row` | A table's rows |
 | `headerRows as int` | A table's header rows |
 
@@ -243,6 +251,18 @@ million nodes (core `xml`), and `readRtf` at 4 Mi tokens and 256 MiB of input.
 | `body as string` | Body text, `""` for the writer's default (Calibri; ODT the application's) |
 | `heading as string` | Headings, title and subtitle, `""` for the body font |
 | `code as string` | Code paragraphs and runs, `""` for the writer's default (Courier New; ODT Liberation Mono) |
+
+### `TreeOptions`
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `images as map of string to bytes` | `{}` | Picture data by image URL, as the source writes it |
+
+### `FillOptions`
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `rows as map of string to list of map of string to string` | `{}` | Records by row key; a table row holding `{{key.field}}` is written once per record |
 
 ### `Page`
 

@@ -11,7 +11,7 @@ document renders to HTML or PDF the same way, and a template made in an office
 suite is filled in without losing what the model cannot hold.
 
 It is pure computation over bytes and never runs an office suite. Install with
-`jvc add @deckyard/docs`; it needs Jennifer 0.29.0 or newer and no capability
+`jvc add @deckyard/docs`; it needs Jennifer 0.31.0 or newer and no capability
 beyond `fs` for `open` and `save`.
 
 ## What it covers

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # docs - templates: `{{name}}` placeholders filled in an existing DOCX or ODT.
 # Spliced into docs.j via include - not a standalone module.
@@ -38,6 +38,27 @@ def struct Dialect {
 };
 
 /**
+ * What filling a template takes beside the values.
+ *
+ * @field rows {map of string to list of map of string to string} records by row key: a table
+ *   row holding `{{key.field}}` is written once per record of `key`
+ */
+export def struct FillOptions {
+    rows as map of string to list of map of string to string init {}
+};
+
+/**
+ * A part's tokens with the repeated rows written.
+ *
+ * @field tokens {list of string} the tokens, text first
+ * @field done {map of int to bool} the indices of the text a repeated row already filled
+ */
+def struct FilledRows {
+    tokens as list of string,
+    done as map of int to bool
+};
+
+/**
  * The DOCX dialect.
  *
  * @return {Dialect} WordprocessingML's paragraphs, rows and text runs
@@ -68,39 +89,25 @@ func odtDialect() {
  * placeholder's first character. A line end in a value becomes a line break, a
  * tab a tab. Everything else in the file is kept as it was.
  *
- * @param b {bytes} the `.docx` template
- * @param values {map of string to string} the value of each placeholder name
- * @return {bytes} the filled `.docx`
- * @throws {Error} kind "docs" for a placeholder `values` lacks (all such names
- *   listed), or a file that is not a DOCX
- * @example
- *   def out as bytes init docs.fillDocx(fs.readBytes("letter.docx"),
- *       {"name": "Ada", "date": "2026-12-03"});
- */
-export func fillDocx(b as bytes, values as map of string to string) as bytes {
-    return fillDocxWith($b, $values, {});
-}
-
-/**
- * Fill a DOCX template, repeating table rows: a row holding `{{key.field}}`
- * for a `key` of `rows` is written once per record, its placeholders filled
- * from the record (`field`) and from `values`. A key with no records removes
- * the row.
+ * With `rows`, a table row holding `{{key.field}}` for a `key` of `rows` is
+ * written once per record, its placeholders filled from the record (`field`)
+ * and from `values`; with tables in tables that is the innermost such row. A
+ * key with no records removes the row. A value is written as it is: braces in
+ * it are text.
  *
  * @param b {bytes} the `.docx` template
  * @param values {map of string to string} the value of each placeholder name
- * @param rows {map of string to list of map of string to string} records by row key
+ * @param opts? {FillOptions} the records of repeated rows (optional)
  * @return {bytes} the filled `.docx`
- * @throws {Error} kind "docs" for a placeholder without a value, or a file that is not a DOCX
+ * @throws {Error} kind "docs" for a placeholder without a value (all such names
+ *   listed), or a file that is not a DOCX; kind "limit" past the container caps
  * @example
  *   def items as list of map of string to string init [{"name": "Pen", "qty": "2"},
  *       {"name": "Ink", "qty": "1"}];
- *   def out as bytes init docs.fillDocxWith($tpl, {"customer": "Ada"}, {"items": $items});
+ *   def out as bytes init docs.fillDocx(fs.readBytes("invoice.docx"), {"customer": "Ada"},
+ *       docs.FillOptions{rows: {"items": $items}});
  */
-export func fillDocxWith(
-    b as bytes,
-    values as map of string to string,
-    rows as map of string to list of map of string to string) as bytes {
+export func fillDocx(b as bytes, values as map of string to string, opts? as FillOptions) as bytes {
     return fillPackage(
         $b,
         "DOCX",
@@ -108,7 +115,24 @@ export func fillDocxWith(
         DOCX_TEMPLATE_PARTS,
         docxDialect(),
         $values,
-        $rows);
+        $opts.rows);
+}
+
+/**
+ * Fill a DOCX template, repeating table rows.
+ *
+ * @param b {bytes} the `.docx` template
+ * @param values {map of string to string} the value of each placeholder name
+ * @param rows {map of string to list of map of string to string} records by row key
+ * @return {bytes} the filled `.docx`
+ * @throws {Error} what `fillDocx` throws
+ * @deprecated use `docs.fillDocx` with `docs.FillOptions`; removed in 0.4.0
+ */
+export func fillDocxWith(
+    b as bytes,
+    values as map of string to string,
+    rows as map of string to list of map of string to string) as bytes {
+    return fillDocx($b, $values, FillOptions{rows: $rows});
 }
 
 /**
@@ -117,27 +141,37 @@ export func fillDocxWith(
  *
  * @param b {bytes} the `.odt` template
  * @param values {map of string to string} the value of each placeholder name
+ * @param opts? {FillOptions} the records of repeated rows (optional)
  * @return {bytes} the filled `.odt`
- * @throws {Error} kind "docs" for a placeholder without a value, or a file that is not an ODT
+ * @throws {Error} kind "docs" for a placeholder without a value, or a file that
+ *   is not an ODT; kind "limit" past the container caps
  */
-export func fillOdt(b as bytes, values as map of string to string) as bytes {
-    return fillOdtWith($b, $values, {});
+export func fillOdt(b as bytes, values as map of string to string, opts? as FillOptions) as bytes {
+    return fillPackage(
+        $b,
+        "ODT",
+        "content.xml",
+        ODT_TEMPLATE_PARTS,
+        odtDialect(),
+        $values,
+        $opts.rows);
 }
 
 /**
- * Fill an ODT template, repeating table rows; see `fillDocxWith`.
+ * Fill an ODT template, repeating table rows.
  *
  * @param b {bytes} the `.odt` template
  * @param values {map of string to string} the value of each placeholder name
  * @param rows {map of string to list of map of string to string} records by row key
  * @return {bytes} the filled `.odt`
- * @throws {Error} kind "docs" for a placeholder without a value, or a file that is not an ODT
+ * @throws {Error} what `fillOdt` throws
+ * @deprecated use `docs.fillOdt` with `docs.FillOptions`; removed in 0.4.0
  */
 export func fillOdtWith(
     b as bytes,
     values as map of string to string,
     rows as map of string to list of map of string to string) as bytes {
-    return fillPackage($b, "ODT", "content.xml", ODT_TEMPLATE_PARTS, odtDialect(), $values, $rows);
+    return fillOdt($b, $values, FillOptions{rows: $rows});
 }
 
 /**
@@ -473,10 +507,11 @@ func fillXml(
     values as map of string to string,
     rows as map of string to list of map of string to string) {
     def tokens as list of string init xmlTokens($xml);
-    if (len($rows) > 0) {
-        $tokens = expandRows($tokens, $d, $values, $rows);
+    if (len($rows) == 0) {
+        return strings.join(fillTokens($tokens, {}, $d, $values), "");
     }
-    return strings.join(fillTokens($tokens, $d, $values), "");
+    def out as FilledRows init expandRows($tokens, $d, $values, $rows, 0);
+    return strings.join(fillTokens($out.tokens, $out.done, $d, $values), "");
 }
 
 /**
@@ -508,20 +543,27 @@ func rowEnd(tokens as list of string, i as int, row as string) {
 
 /**
  * Repeat each table row that holds a `{{key.field}}` placeholder of a row
- * key, once per record, filling the copies.
+ * key, once per record, filling the copies. The placeholders of a table inside
+ * the row belong to that table's rows.
  *
  * @param tokens {list of string} the part's tokens, text first
  * @param d {Dialect} the format's dialect
  * @param values {map of string to string} the values
  * @param rows {map of string to list of map of string to string} records by row key
- * @return {list of string} the tokens with the rows repeated
+ * @param depth {int} how many repeated rows the tokens are in
+ * @return {FilledRows} the tokens with the rows repeated
+ * @throws {Error} kind "docs" for a placeholder without a value; kind "limit"
+ *   for repeated rows nested past `MAX_NESTING`
  */
 func expandRows(
     tokens as list of string,
     d as Dialect,
     values as map of string to string,
-    rows as map of string to list of map of string to string) {
+    rows as map of string to list of map of string to string,
+    depth as int) {
+    checkDepth($depth, "a table row");
     def out as list of string init [$tokens[0]];
+    def done as map of int to bool init {};
     def i as int init 1;
     while ($i < len($tokens)) {
         def tag as string init $tokens[$i];
@@ -537,9 +579,8 @@ func expandRows(
             $i = $i + 2;
             continue;
         }
-        # The span runs from the row's open tag to its close tag; fillTokens
-        # wants text first, so each copy gets an empty text in front.
-        def span as list of string init lists.concat([""], $tokens[$i..$j + 1]);
+        # What is between the row's open and close tags, text first and last.
+        def inner as list of string init $tokens[$i + 1..$j];
         def first as bool init true;
         for (def record in $rows[$key]) {
             def merged as map of string to string init $values;
@@ -550,9 +591,13 @@ func expandRows(
                 $out[] = "";
             }
             $first = false;
-            for (def t in fillTokens($span, $d, $merged)[1..]) {
+            $out[] = $tag;
+            def nested as FilledRows init expandRows($inner, $d, $merged, $rows, $depth + 1);
+            for (def t in fillTokens($nested.tokens, $nested.done, $d, $merged)) {
+                $done[len($out)] = true;
                 $out[] = $t;
             }
+            $out[] = $tokens[$j];
         }
         if ($first) {
             $out[len($out) - 1] = $out[len($out) - 1] + $tokens[$j + 1];
@@ -561,11 +606,12 @@ func expandRows(
         }
         $i = $j + 2;
     }
-    return $out;
+    return FilledRows{tokens: $out, done: $done};
 }
 
 /**
- * The row key a row's placeholders name, or `""` when it names none.
+ * The row key a row's placeholders name, or `""` when it names none. Those
+ * in the rows of a table inside it do not count.
  *
  * @param span {list of string} the row's tokens, from its open tag to its close tag
  * @param d {Dialect} the format's dialect
@@ -576,9 +622,25 @@ func rowKey(
     span as list of string,
     d as Dialect,
     rows as map of string to list of map of string to string) {
-    def tokens as list of string init lists.concat([""], $span);
-    def inner as Dialect init $d;
-    for (def seg in paragraphSegments($tokens, $inner)) {
+    def tokens as list of string init [""];
+    def depth as int init 0;
+    for (def i as int init 0; $i < len($span); $i = $i + 2) {
+        if (tagName($span[$i]) == $d.row) {
+            if (strings.startsWith($span[$i], "</")) {
+                $depth = $depth - 1;
+            } elseif (isOpenTag($span[$i])) {
+                $depth = $depth + 1;
+            }
+        }
+        $tokens[] = $span[$i];
+        # The text after a tag; a nested row's is blanked, its tags kept.
+        if ($i + 1 < len($span) and $depth <= 1) {
+            $tokens[] = $span[$i + 1];
+        } else {
+            $tokens[] = "";
+        }
+    }
+    for (def seg in paragraphSegments($tokens, $d)) {
         for (def p in findPlaceholders(segmentText($tokens, $seg))) {
             def dot as int init strings.indexOf($p[2], ".");
             if ($dot > 0 and maps.has($rows, $p[2][..$dot])) {
@@ -593,19 +655,33 @@ func rowKey(
  * Fill the placeholders of every paragraph in a token list.
  *
  * @param tokens {list of string} the tokens, text first
+ * @param done {map of int to bool} the indices of text that is filled already
  * @param d {Dialect} the format's dialect
  * @param values {map of string to string} the values
  * @return {list of string} the filled tokens
  * @throws {Error} kind "docs" for a placeholder without a value, every such name listed
  */
-func fillTokens(tokens as list of string, d as Dialect, values as map of string to string) {
+func fillTokens(
+    tokens as list of string,
+    done as map of int to bool,
+    d as Dialect,
+    values as map of string to string) {
     def out as list of string init $tokens;
     def missing as list of string init [];
     for (def seg in paragraphSegments($tokens, $d)) {
+        def at as list of int init [];
+        # Each token's text up to the placeholders replaced so far, and what was
+        # written after it.
         def pieces as list of string init [];
+        def tails as list of string init [];
         def changed as list of bool init [];
         for (def k in $seg) {
+            if (maps.has($done, $k)) {
+                continue;
+            }
+            $at[] = $k;
             $pieces[] = xmlUnescape($tokens[$k]);
+            $tails[] = "";
             $changed[] = false;
         }
         def found as list of list of string init findPlaceholders(strings.join($pieces, ""));
@@ -627,20 +703,21 @@ func fillTokens(tokens as list of string, d as Dialect, values as map of string 
                 if ($plen > 0 and $lo < $e and $s < $hi) {
                     def mid as string init "";
                     if ($s >= $lo) {
-                        $mid = $values[$name];
+                        $mid = writeTemplateText($values[$name], $d);
                     }
-                    $pieces[$pi] = $pieces[$pi][..math.max($s - $lo, 0)] + $mid +
-                        $pieces[$pi][math.min($e - $lo, $plen)..];
+                    $tails[$pi] = $mid + xmlText($pieces[$pi][math.min($e - $lo, $plen)..]) +
+                        $tails[$pi];
+                    $pieces[$pi] = $pieces[$pi][..math.max($s - $lo, 0)];
                     $changed[$pi] = true;
                 }
                 $lo = $hi;
             }
         }
-        for (def pi in 0..len($seg)) {
+        for (def pi in 0..len($at)) {
             if ($changed[$pi]) {
-                $out[$seg[$pi]] = writeTemplateText($pieces[$pi], $d);
+                $out[$at[$pi]] = xmlText($pieces[$pi]) + $tails[$pi];
                 if (not $d.odt) {
-                    $out[$seg[$pi] - 1] = preserveSpace($out[$seg[$pi] - 1]);
+                    $out[$at[$pi] - 1] = preserveSpace($out[$at[$pi] - 1]);
                 }
             }
         }
@@ -652,10 +729,10 @@ func fillTokens(tokens as list of string, d as Dialect, values as map of string 
 }
 
 /**
- * Filled text written back into the format: escaped, a line end as a break,
- * a tab as a tab, and in ODT runs of spaces as `text:s`.
+ * A value as the format writes it: escaped, a line end as a break, a tab as a
+ * tab, and in ODT the spaces it would collapse or drop as `text:s`.
  *
- * @param s {string} the text
+ * @param s {string} the value
  * @param d {Dialect} the format's dialect
  * @return {string} the XML
  */
@@ -667,59 +744,18 @@ func writeTemplateText(s as string, d as Dialect) {
         $tb = "<text:tab/>";
     }
     def lines as list of string init [];
-    for (def line in strings.split(strings.replace($s, "\r", ""), "\n")) {
+    for (def line in strings.split(lineFeeds($s), "\n")) {
         def cells as list of string init [];
         for (def c in strings.split($line, "\t")) {
             def esc as string init xmlText($c);
             if ($d.odt) {
-                $esc = odtSpaces($esc);
+                $esc = odtKeepEnd(odtTextRun($c));
             }
             $cells[] = $esc;
         }
         $lines[] = strings.join($cells, $tb);
     }
     return strings.join($lines, $br);
-}
-
-/**
- * ODT text with each run of two or more spaces as a space and a `text:s`.
- *
- * @param s {string} escaped text
- * @return {string} the text
- */
-func odtSpaces(s as string) {
-    if (strings.indexOf($s, "  ") < 0) {
-        return $s;
-    }
-    def out as list of string init [];
-    def run as int init 0;
-    for (def ch in strings.chars($s)) {
-        if ($ch == " ") {
-            $run = $run + 1;
-            continue;
-        }
-        $out[] = spaceRun($run);
-        $run = 0;
-        $out[] = $ch;
-    }
-    $out[] = spaceRun($run);
-    return strings.join($out, "");
-}
-
-/**
- * A run of spaces as ODT writes it.
- *
- * @param n {int} the number of spaces
- * @return {string} `""`, a space, or a space and a `text:s` for the rest
- */
-func spaceRun(n as int) {
-    if ($n == 0) {
-        return "";
-    }
-    if ($n == 1) {
-        return " ";
-    }
-    return " <text:s text:c=\"" + convert.toString($n - 1) + "\"/>";
 }
 
 /**

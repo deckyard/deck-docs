@@ -1,6 +1,6 @@
 [package]
 name = "@deckyard/docs"
-version = "0.2.0"
+version = "0.3.0"
 description = "Read, edit and write word-processing documents - DOCX, ODT and RTF - over one document model, with a doctree bridge"
 license = "LGPL-3.0-only"
 authors = ["mplx <mplx@jennifer-lang.dev>"]
@@ -16,7 +16,7 @@ manual = "https://deckyard.github.io/deck-docs/"
 
 # The interpreter floor - a floor, not a caret: the oldest build that runs this
 # deck. Every .j file repeats it in its "# pragma-jennifer-version:" line, and
-# tools/check-headers.sh keeps the two copies honest. 0.29.0 for
-# archive.Entry.stored (the ODT mimetype member).
+# tools/check-headers.sh keeps the two copies honest. 0.31.0 for
+# the optional options structs, the deck's own and those of xml and archive.
 [engines]
-jennifer = ">=0.29.0"
+jennifer = ">=0.31.0"

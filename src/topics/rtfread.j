@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # docs - the RTF reader.
 # Spliced into docs.j via include - not a standalone module.
@@ -1157,6 +1157,18 @@ func rtfDocument(tk as RtfTokens, src as bytes) {
                 $dest = 99;
             }
             def close as int init $v // RTF_SHIFT;
+            if ($dest == 14 and $fl == 0 and rtfContentsDepth($st.field) > 0) {
+                # A table of contents: one block; its result, the headings it
+                # lists, is left out.
+                $flows = rtfEndPara($flows, $fl, $st, $ctx, rtfLevel($st), false);
+                $flows = rtfPlace(
+                    $flows,
+                    $fl,
+                    contents(rtfContentsDepth($st.field), ""),
+                    rtfLevel($st));
+                $i = $close + 1;
+                continue;
+            }
             if ($dest == 99 or ($dest == 9 and $headerDone) or ($dest == 10 and $footerDone)) {
                 $i = $close + 1;
                 continue;
@@ -2887,6 +2899,24 @@ func rtfHyperlink(instr as string) {
         return $url + "#" + strings.replace($anchor, "\"", "");
     }
     return $url;
+}
+
+/**
+ * The depth of a `TOC` field instruction: its `\o "1-N"` switch, 3 without
+ * one.
+ *
+ * @param instr {string} the field instruction
+ * @return {int} the depth, 1 to 6; 0 when it is no `TOC` field
+ */
+func rtfContentsDepth(instr as string) {
+    if (not regex.matches('^\s*TOC(\s|$)', $instr)) {
+        return 0;
+    }
+    def found as regex.Match init regex.find('\\o\s*"1-([1-9])"', $instr);
+    if ($found.start < 0) {
+        return 3;
+    }
+    return math.min(convert.toInt($found.groups[0]), 6);
 }
 
 /**

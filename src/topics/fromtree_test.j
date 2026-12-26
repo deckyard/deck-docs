@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # docs - white-box tests for the fromtree topic.
 # Spliced into docs_test.j via include - run with:
@@ -112,15 +112,15 @@ func markdownWithImage() {
 }
 func testFromMarkdownImages() {
     testing.assertThrows("markdownWithImage", "docs");
-    def d as Document init fromMarkdownWith(
+    def d as Document init fromMarkdown(
         "![alt](pic.png)\n",
-        {"pic.png": encoding.fromText("base64", PNG_DOT)});
+        TreeOptions{images: {"pic.png": encoding.fromText("base64", PNG_DOT)}});
     testing.assertEqual($d.media[0].name, "image1.png");
     testing.assertEqual($d.blocks[0].inlines[0].kind, "image");
     testing.assertEqual($d.blocks[0].inlines[0].text, "alt");
 }
 
-func testFromDoctreeWithTakesPictureData() {
+func testFromDoctreeTakesPictureData() {
     def tree as doctree.Node init doctree.Node{
         kind: "document",
         children: [
@@ -130,7 +130,104 @@ func testFromDoctreeWithTakesPictureData() {
             }
         ]
     };
-    def d as Document init fromDoctreeWith($tree, {"u": encoding.fromText("base64", PNG_DOT)});
+    def d as Document init fromDoctree(
+        $tree,
+        TreeOptions{images: {"u": encoding.fromText("base64", PNG_DOT)}});
     testing.assertEqual($d.media[0].width, 1);
     testing.assertEqual($d.blocks[0].inlines[0].media, "image1.png");
+}
+
+func testFromDoctreeContents() {
+    def toc as doctree.Node init doctree.Node{
+        kind: "toc",
+        title: "Contents",
+        attrs: {"depth": "2"}
+    };
+    def d as Document init fromDoctree(doctree.Node{kind: "document", children: [$toc]});
+    testing.assertEqual($d.blocks[0].kind, "toc");
+    testing.assertEqual($d.blocks[0].level, 2);
+    testing.assertEqual(inlinesText($d.blocks[0].inlines), "Contents");
+    def all as Document init fromDoctree(doctree.Node{
+        kind: "document",
+        children: [doctree.Node{kind: "toc"}]
+    });
+    testing.assertEqual($all.blocks[0].level, 6);
+}
+
+func testTheDeprecatedPictureCallsStillWork() {
+    def png as map of string to bytes init {"u": encoding.fromText("base64", PNG_DOT)};
+    def tree as doctree.Node init markdown.parse("![t](u)\n");
+    def opts as TreeOptions init TreeOptions{images: $png};
+    testing.assertEqual(
+        fromDoctreeWith($tree, $png), # lint-disable: L301
+        fromDoctree($tree, $opts));
+    testing.assertEqual(
+        fromMarkdownWith("![t](u)\n", $png), # lint-disable: L301
+        fromDoctree($tree, $opts));
+}
+
+func testAFiguresLegendKeepsItsLists() {
+    def para as doctree.Node init doctree.Node{
+        kind: "paragraph",
+        children: [doctree.Node{kind: "text", text: "x"}]
+    };
+    def bullets as doctree.Node init doctree.Node{
+        kind: "list",
+        children: [doctree.Node{kind: "item", children: [$para]}]
+    };
+    def d as Document init fromDoctree(doctree.Node{
+        kind: "document",
+        children: [
+            doctree.Node{
+                kind: "figure",
+                children: [doctree.Node{kind: "legend", children: [$para, $bullets]}, $bullets]
+            },
+            $bullets
+        ]
+    });
+    testing.assertEqual(len($d.lists), 3);
+    def ids as list of int init [];
+    for (def b in $d.blocks) {
+        $ids[] = $b.listId;
+    }
+    testing.assertEqual($ids, [0, 1, 2, 3]);
+}
+
+func listStartingAt(start as string) {
+    fromDoctree(doctree.Node{kind: "list", ordered: true, attrs: {"start": $start}});
+}
+
+func testABadNumberInATreeIsADocsError() {
+    testing.assertThrowsArgs("listStartingAt", ["x"], ERROR_KIND);
+    testing.assertThrowsArgs("listStartingAt", ["99999999999999999999"], ERROR_KIND);
+}
+
+func testAnAdmonitionWithoutANameHasNoTitle() {
+    def d as Document init fromDoctree(doctree.Node{
+        kind: "admonition",
+        children: [
+            doctree.Node{kind: "paragraph", children: [doctree.Node{kind: "text", text: "x"}]}
+        ]
+    });
+    testing.assertEqual(plainText($d), "x");
+}
+
+func testAnItemWithoutAnOpeningParagraphKeepsItsBullet() {
+    def d as Document init fromMarkdown("- a\n- ```\n  code\n  ```\n- - x\n");
+    def got as list of string init [];
+    for (def b in $d.blocks) {
+        $got[] = $b.style + convert.toString($b.listId) + "/" + convert.toString($b.listLevel) +
+            " " + inlinesText($b.inlines);
+    }
+    testing.assertEqual($got, ["1/0 a", "1/0 ", "code0/0 code", "1/0 ", "2/1 x"]);
+    def item as doctree.Node init doctree.Node{
+        kind: "item",
+        attrs: {"task": "true", "checked": "true"},
+        children: [doctree.Node{kind: "code", text: "c"}]
+    };
+    def tree as doctree.Node init doctree.Node{
+        kind: "document",
+        children: [doctree.Node{kind: "list", children: [$item]}]
+    };
+    testing.assertEqual(inlinesText(fromDoctree($tree).blocks[0].inlines), "\u2611 ");
 }

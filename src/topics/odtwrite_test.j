@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # docs - white-box tests for the odtwrite topic.
 # Spliced into docs_test.j via include - run with:
@@ -153,7 +153,7 @@ func testWriteOdtKeepsSpacesWithTextS() {
     testing.assertEqual(
         owtBody(owtDoc([paragraph([text(" a\tb\r\nc ")])])),
         '<text:p text:style-name="Text_20_body"><text:s/>a<text:tab/>b<text:line-break/>' +
-            'c </text:p>');
+            'c<text:s/></text:p>');
 }
 
 func testWriteOdtNestsListsByLevel() {
@@ -376,7 +376,8 @@ func testWriteOdtDocumentFonts() {
     def styles as string init owtParts($d)["styles.xml"];
     testing.assertContains(
         $styles,
-        '<style:text-properties style:font-name="Arial" fo:font-size="12pt"/></style:default-style>');
+        '<style:text-properties style:font-name="Arial" fo:font-size="12pt"/>' +
+            '</style:default-style>');
     testing.assertContains($styles, 'style:font-name="Times New Roman" fo:font-size="14pt"');
     testing.assertContains($styles, 'style:font-name="Fira Code" fo:font-size="10pt"');
     testing.assertContains(
@@ -399,4 +400,57 @@ func testOdtDocumentFontsRoundTrip() {
     testing.assertEqual($back.fonts, $d.fonts);
     testing.assertEqual($back.blocks[0].inlines[1].style, $code);
     testing.assertEqual(readOdt(writeOdt(newDocument())).fonts, fonts("", "", "Liberation Mono"));
+}
+
+func testOdtContentsRoundTrip() {
+    def b as bytes init writeOdt(tocDocument());
+    def xml as string init partText(unzip($b, "ODT"), "content.xml", "ODT");
+    testing.assertContains($xml, "<text:table-of-content-source text:outline-level=\"2\">");
+    testing.assertContains(
+        $xml,
+        "<text:p text:style-name=\"Contents_20_1\">One &amp; two</text:p>");
+    testing.assertContains($xml, "<text:p text:style-name=\"Contents_20_2\">Deeper</text:p>");
+    testing.assertFalse(strings.contains($xml, "Too deep</text:p></text:index-body>"));
+    testing.assertContains(partText(unzip($b, "ODT"), "styles.xml", "ODT"), "Contents_20_6");
+    def back as Document init readOdt($b);
+    testing.assertEqual(len($back.blocks), 5);
+    testing.assertEqual($back.blocks[0].kind, "toc");
+    testing.assertEqual($back.blocks[0].level, 2);
+    testing.assertEqual(inlinesText($back.blocks[0].inlines), "Contents");
+}
+
+func testWriteOdtKeepsASpaceAtTheEndOfAParagraph() {
+    def b as Inline init bold("b ");
+    testing.assertContains(
+        owtBody(owtDoc([paragraph([text("a "), $b])])),
+        "b<text:s/></text:span></text:p>");
+    testing.assertContains(owtBody(owtDoc([paragraph([text("a "), bold("b")])])), ">a <text:span");
+    testing.assertContains(
+        owtBody(owtDoc([paragraph([link("l ", "http://x/")])])),
+        "l<text:s/></text:a></text:p>");
+}
+
+func testEachTableOfContentsHasANameOfItsOwn() {
+    def d as Document init newDocument();
+    $d.blocks = [
+        contents(2, "One"),
+        heading(1, [text("H")]),
+        contents(1, ""),
+        contents(1, "Three")
+    ];
+    def names as list of string init [];
+    for (def m in regex.findAll(
+        'text:name="([^"]*)"',
+        partText(unzip(writeOdt($d), "ODT"), "content.xml", "ODT"))) {
+        $names[] = $m.groups[0];
+    }
+    testing.assertEqual(
+        $names,
+        [
+            "Table of Contents1",
+            "Table of Contents1_Head",
+            "Table of Contents2",
+            "Table of Contents3",
+            "Table of Contents3_Head"
+        ]);
 }

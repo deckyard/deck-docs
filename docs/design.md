@@ -28,7 +28,8 @@ Out of scope:
   style on write and back by style name on read. A conversion is a read and a
   write, and nothing in between knows the source format.
 - **Constructors, not literals.** A consumer's literal of a deck struct must
-  name every field, so every struct has a constructor with defaults.
+  name every field, so every struct has a constructor with defaults. The options
+  structs declare their defaults instead.
 - **The walk returns what it built.** Converting a tree returns its blocks
   and the lists it opened, and the caller appends them, instead of threading a
   growing `Document` through the recursion, which would copy it on every call.
@@ -113,6 +114,7 @@ Not covered: Microsoft Word and LibreOffice are not run as oracles here.
 
 ## Dependencies on the interpreter
 
-- Floor `>=0.29.0`: `archive.Entry.stored` for ODT's `mimetype`.
+- Floor `>=0.31.0`: optional options structs (`TreeOptions`, `FillOptions`, and
+  those of `xml.decode` and `archive.unpack`).
 - The bundled `doctree` and `markdown` modules; the `archive`, `xml`,
   `images` and `encoding` libraries.

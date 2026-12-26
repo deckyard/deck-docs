@@ -34,13 +34,14 @@ Only the packaged `.odt` is read. A flat `.fodt` (one XML file) is refused.
 | `text:a`, `draw:a` | `link` (`xlink:href`, `#name` for a bookmark) |
 | `text:note` (footnote or endnote) | `"note"` inline; its `text:note-body` in `notes`, in document order |
 | `office:annotation` | `"comment"` inline; author, date and text in `comments` |
-| `draw:frame` with `draw:image` | `"image"` inline and a `Media`; size from `svg:width` / `svg:height` at 96 dpi, alt text from `svg:desc`, else `svg:title` |
+| `draw:frame` with `draw:image` | `"image"` inline and a `Media`; size from `svg:width` / `svg:height` at 96 dpi (one `Media` per size a picture is shown at), alt text from `svg:desc`, else `svg:title` |
 | `draw:frame` with `draw:text-box` | the box's text in place |
 | `text:list`, `text:list-item`, `text:list-header` | `listId` and `listLevel`; a nested list continues its list one level deeper |
 | `text:list-style` | `ListDef` from its level 1: `text:list-level-style-number` with `style:num-format` `1 a A i I` and `text:start-value`, else bullets |
 | `table:table` | table; `table:number-columns-spanned` / `number-rows-spanned` as spans, covered cells left out, rows in a leading `table:table-header-rows` as `headerRows`, row groups and repeats expanded, tables in cells |
 | `text:tracked-changes` | text between `text:change-start` and `text:change-end` of an insertion: `change` `"insert"`; a `text:change` of a deletion: a `"delete"` inline holding the deleted paragraphs, joined by `\n` |
-| `text:section`, index bodies and titles, fields (`text:page-number`, ...) | their content |
+| `text:table-of-content` in the body | a `"toc"` block: its depth from `text:outline-level` (3 without, at most 6), its title from `text:index-title`; the entries left out |
+| `text:section`, other indexes (and a table of contents in a section or a table), fields (`text:page-number`, ...) | their content |
 | `styles.xml` master page `Standard` (else the first) | `header` / `footer` from `style:header` / `style:footer`, `page` from its page layout |
 | `meta.xml` | `meta`; several `meta:keyword` joined by `", "`, `meta:initial-creator` else `dc:creator` as `author` |
 
@@ -102,8 +103,8 @@ A paragraph or text style name that names no style is read as plain body text.
 Comments and CDATA inside a paragraph are handled (CDATA is text).
 Normalised rather than refused: negative margins (absolute value), a date
 that is not ISO 8601 (`""`), a note inside a note (its text is read in
-place), a picture side outside 1 to 100,000 px (clamped), a `;` in a font
-name (dropped), a half-point size (rounded up to 2), a row with no cell under
+place), a picture side outside 1 to 100,000 px (clamped), a font list
+`A;B` (its first name), a half-point size (rounded up to 2), a row with no cell under
 no span (one empty cell), a row span past the last row (cut).
 
 ## Writing
@@ -117,12 +118,13 @@ no span (one empty cell), a row span past the last row (cut).
 | `align` | an automatic paragraph style `P1`, ... over the role style |
 | each distinct `RunStyle` | an automatic text style `T1`, ...; `code` without a font in the code font |
 | `fonts` | `body` on the paragraph default style, `heading` on `Heading` (which headings, `Title` and `Subtitle` inherit), `code` (Liberation Mono when `""`) on `Preformatted_20_Text`; each declared, the code font fixed pitch |
-| runs of spaces, `\t`, `\n` | `text:s`, `text:tab`, `text:line-break` |
+| runs of spaces, a space at either end of a paragraph, `\t`, `\n` | `text:s`, `text:tab`, `text:line-break` |
 | a list | a list style `L1`, ... per `ListDef`; items nested by `listLevel`; a list interrupted by other blocks continues with `text:continue-list` |
 | a table | `table:table` with its header rows in `table:table-header-rows`, spans with covered cells; header cells in `Table_20_Heading`, others in `Table_20_Contents` |
 | a picture | `draw:frame` anchored as a character, its size in cm, `svg:desc` as alt text |
 | a note reference | the `text:note` with its body, in place |
 | a page break | an empty paragraph whose style breaks the page before it |
+| a table of contents | `text:table-of-content` over the outline to its depth, its body listing the headings in `Contents_20_1` to `_6`, a title in `Contents_20_Heading` |
 | `header` / `footer`, `page` | the `Standard` master page and its page layout |
 | `meta` | `meta.xml` |
 

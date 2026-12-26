@@ -11,7 +11,9 @@ the renderers draw from. `fromDoctree` turns one into a document;
 import "@deckyard/docs/" as docs;
 use fs;
 
-def d as docs.Document init docs.fromMarkdownWith(fs.readString("README.md"), {"logo.png": fs.readBytes("logo.png")});
+def d as docs.Document init docs.fromMarkdown(
+    fs.readString("README.md"),
+    docs.TreeOptions{images: {"logo.png": fs.readBytes("logo.png")}});
 docs.save($d, "README.docx");
 ```
 
@@ -22,20 +24,21 @@ docs.save($d, "README.docx");
 | `heading` | heading paragraph, level 1 to 6 |
 | `paragraph`, `line` | paragraph |
 | `code`, `html_block` | one `"code"` paragraph, lines as line ends in the text |
-| `list` / `item` | a `ListDef` per list; items as list paragraphs, a nested list one level deeper; an item's later paragraphs as body text; task items with a ballot box |
+| `list` / `item` | a `ListDef` per list; items as list paragraphs, a nested list one level deeper; an item's later paragraphs as body text; task items with a ballot box; an item that opens with something else (a code block, a list) keeps its bullet on an empty paragraph |
 | `table` / `row` / `cell` | table with `colspan`, `rowspan`, alignment and `headerRows`; a table title as a `"caption"` paragraph before it |
 | `quote`, `admonition`, `topic` | `"quote"` paragraphs, a title first in bold |
 | `definition_list` | `"term"` and `"definition"` paragraphs |
 | `thematic_break` | `"rule"` paragraph |
 | `page_break` | page break |
+| `toc` | a `"toc"` block, its `depth` (6 without) and title |
 | `footnote` / `footnote_ref` | a note and its reference |
-| `figure` | the picture and a `"caption"` paragraph |
+| `figure` | the picture, a `"caption"` paragraph and the legend's blocks |
 | `strong`, `emphasis`, `strikethrough`, `highlight`, `subscript`, `superscript`, `codespan` | the matching `RunStyle` flags, nested |
 | `link`, `image`, `line_break` | link target, picture, line break |
 | `html_inline`, `span`, `abbr`, `cite` | their text |
 
-Pictures need their data: `fromDoctreeWith` and `fromMarkdownWith` take it
-by the URL the tree writes. An image whose URL the map lacks is an error, not
+Pictures need their data: `fromDoctree` and `fromMarkdown` take it in
+`TreeOptions.images`, by the URL the tree writes. An image whose URL the map lacks is an error, not
 a silent omission.
 
 ## Back to a doctree
@@ -52,7 +55,8 @@ a silent omission.
 | `"title"` | heading 1 with class `title` |
 | `"subtitle"` | `rubric` |
 | `"caption"` | paragraph with class `caption` |
-| notes | `footnote` nodes at the end, `footnote_ref` where they are referred to |
+| notes | `footnote` nodes at the end, `footnote_ref` where they are referred to, with ids `fnref-1`, then `fnref-1-2` for the next reference to the same note |
+| `"toc"` | `toc` with its `depth` and title |
 | pictures | `image` with the media name as URL; `toHtml` embeds them as `data:` URIs, `toPdf` loads them |
 
 Deleted tracked text, comments and underline (which doctree has no kind for)

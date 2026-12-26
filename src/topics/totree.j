@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # docs - the document model as a doctree, and through it HTML and PDF.
 # Spliced into docs.j via include - not a standalone module.
@@ -189,7 +189,50 @@ func ttDocument(d as Document, urls as map of string to string) {
             children: ttBlocks($d.notes[$i].blocks, $d.lists, $urls, len($d.notes), 0)
         };
     }
+    if (len($d.notes) > 0) {
+        $children = ttNumberRefs($children, {}).nodes;
+    }
     return doctree.Node{kind: "document", children: $children};
+}
+
+/**
+ * Nodes with the ids of their note references settled.
+ *
+ * @field nodes {list of doctree.Node} the nodes
+ * @field seen {map of string to int} how often each reference id occurred
+ */
+def struct TtRefs {
+    nodes as list of doctree.Node,
+    seen as map of string to int
+};
+
+/**
+ * Give every reference to a note an id of its own, in document order: the
+ * first to note 1 is `fnref-1`, which the note links back to, the next
+ * `fnref-1-2`, as `markdown.parse` names them.
+ *
+ * @param nodes {list of doctree.Node} the nodes
+ * @param seen {map of string to int} how often each id occurred before them
+ * @return {TtRefs} the nodes and the new counts
+ */
+func ttNumberRefs(nodes as list of doctree.Node, seen as map of string to int) {
+    def out as TtRefs init TtRefs{nodes: $nodes, seen: $seen};
+    for (def i in 0..len($nodes)) {
+        if ($nodes[$i].kind == "footnote_ref") {
+            def id as string init $nodes[$i].attrs["id"];
+            def n as int init 1;
+            if (maps.has($out.seen, $id)) {
+                $n = $out.seen[$id] + 1;
+                $out.nodes[$i].attrs["id"] = $id + "-" + convert.toString($n);
+            }
+            $out.seen[$id] = $n;
+        } elseif (len($nodes[$i].children) > 0) {
+            def inner as TtRefs init ttNumberRefs($nodes[$i].children, $out.seen);
+            $out.nodes[$i].children = $inner.nodes;
+            $out.seen = $inner.seen;
+        }
+    }
+    return $out;
 }
 
 /**
@@ -220,6 +263,15 @@ func ttBlocks(
         }
         if ($b.kind == "table") {
             $out[] = ttTable($b, $lists, $urls, $notes, $depth + 1);
+            $i = $i + 1;
+            continue;
+        }
+        if ($b.kind == "toc") {
+            $out[] = doctree.Node{
+                kind: "toc",
+                title: inlinesText($b.inlines),
+                attrs: {"depth": convert.toString($b.level)}
+            };
             $i = $i + 1;
             continue;
         }

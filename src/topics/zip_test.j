@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # docs - white-box tests for the zip topic.
 # Spliced into docs_test.j via include - run with:
@@ -58,4 +58,21 @@ func testFindEndRecord() {
     testing.assertEqual(findEndRecord(encoding.encode("utf-8", "short")), -1);
     def raw as bytes init zipOf([member("a.xml", "<a/>")]);
     testing.assertEqual(binary.readUint("le", $raw, findEndRecord($raw), 4), 0x06054b50);
+}
+
+func testPartSegmentsAreUriSegments() {
+    testing.assertEqual(partSegment("a-b_1.png", false), "a-b_1.png");
+    testing.assertEqual(partSegment("my 50%.png", false), "my%2050%25.png");
+    testing.assertEqual(partSegment("ä#?.png", false), "%C3%A4%23%3F.png");
+    testing.assertEqual(partSegment("ä#?.png", true), "ä%23%3F.png");
+}
+
+func testPercentDecoded() {
+    testing.assertEqual(percentDecoded("my%2050%25.png"), "my 50%.png");
+    testing.assertEqual(percentDecoded("%c3%A4"), "ä");
+    # malformed: the text as it is
+    testing.assertEqual(percentDecoded("50%.png"), "50%.png");
+    testing.assertEqual(percentDecoded("%FF"), "%FF");
+    testing.assertEqual(plainPartName("a%2Fb.png"), "a%2Fb.png");
+    testing.assertEqual(plainPartName("a%20b.png"), "a b.png");
 }

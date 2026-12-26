@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # docs - the document model every format reads into and writes from.
 # Spliced into docs.j via include - not a standalone module.
@@ -64,16 +64,22 @@ export def struct Inline {
 };
 
 /**
- * A paragraph, a table or a page break.
+ * A paragraph, a table, a page break or a table of contents.
  *
  * A paragraph's `style` is one of `""` (body text), `"heading"` (with
  * `level`), `"title"`, `"subtitle"`, `"quote"`, `"code"` (a preformatted
  * line), `"caption"`, `"term"`, `"definition"` and `"rule"` (a horizontal
  * rule, no text). A list item is a paragraph with `listId` > 0.
  *
- * @field kind {string} `"paragraph"`, `"table"` or `"pagebreak"`
+ * A `"toc"` block is a table of contents: `level` is the deepest heading
+ * level it lists (1 to 6) and `inlines` its title (text only; none for no
+ * title). The writers write it as the format's own contents field, listing
+ * the document's headings, which a word processor brings up to date (page
+ * numbers); the readers read such a field back as one `"toc"` block.
+ *
+ * @field kind {string} `"paragraph"`, `"table"`, `"pagebreak"` or `"toc"`
  * @field style {string} the paragraph's role (see above)
- * @field level {int} a heading's level, 1 to 6; else 0
+ * @field level {int} a heading's level, 1 to 6; a contents' depth; else 0
  * @field listId {int} the list it belongs to, 1-based into `Document.lists`; 0 for none
  * @field listLevel {int} its nesting level in the list, 0 to 8
  * @field align {string} `""` (start), `"center"`, `"right"` or `"justify"`
@@ -95,7 +101,8 @@ export def struct Block {
 
 /**
  * One table row. A cell covered by a span from the left or from above is not
- * in the list, as in HTML.
+ * in the list, as in HTML. A row that ends before a column covered from above
+ * is written with empty cells up to it.
  *
  * @field cells {list of Cell} its cells
  */
@@ -551,6 +558,46 @@ export func pageBreak() as Block {
 }
 
 /**
+ * A table of contents listing the headings down to `depth`.
+ *
+ * @param depth {int} the deepest heading level listed, 1 to 6
+ * @param title {string} its title, `""` for none
+ * @return {Block} a `"toc"` block
+ * @throws {Error} kind "docs" for a depth outside 1 to 6
+ * @example
+ *   docs.contents(3, "Contents");
+ */
+export func contents(depth as int, title as string) as Block {
+    if ($depth < 1 or $depth > 6) {
+        fail("contents depth " + convert.toString($depth) + " outside 1..6");
+    }
+    def b as Block init blockOf("toc");
+    $b.level = $depth;
+    if ($title != "") {
+        $b.inlines = [text($title)];
+    }
+    return $b;
+}
+
+/**
+ * The entries a table of contents lists: the document's headings (top level,
+ * outside tables) down to its depth, in order.
+ *
+ * @param blocks {list of Block} the document's blocks
+ * @param depth {int} the deepest level listed
+ * @return {list of Block} each heading, as it stands
+ */
+func contentsEntries(blocks as list of Block, depth as int) {
+    def out as list of Block init [];
+    for (def b in $blocks) {
+        if ($b.kind == "paragraph" and $b.style == "heading" and $b.level <= $depth) {
+            $out[] = $b;
+        }
+    }
+    return $out;
+}
+
+/**
  * A table cell holding blocks, spanning one row and one column.
  *
  * @param blocks {list of Block} its content
@@ -922,7 +969,7 @@ def const ISO_DATE as string init '^\d{4}-\d{2}-\d{2}(?:[T ' +
  * @field comments {int} how many comments there are
  * @field media {map of string to bool} the picture names
  * @field blocks {int} blocks so far
- * @field cells {int} table grid slots so far (a cell counts colspan x rowspan)
+ * @field cells {int} table grid slots so far (a cell counts colspan x rowspan, a gap 1)
  * @field texts {list of string} the text strings, counted for `MAX_TEXT` when joined
  * @field others {list of string} the other strings written (fonts, links, properties)
  */
@@ -951,10 +998,10 @@ def struct DocCheck {
  * 8, note, comment and picture references that exist, no note referred to
  * from a note; tables with a row or more, every row holding a cell or
  * covered from above, header rows within the table, spans from 1 to
- * `MAX_SPAN` that end inside the table; colours as six hex digits (either
- * case), font sizes 0 or 2 to 3276 half-points, font names (runs and the
- * document's) without `;`,
- * bookmark links without `"`; dates as ISO 8601; and in every string only
+ * `MAX_SPAN` that end inside the table and do not cover a column covered from
+ * above; colours as six hex digits (either case), font sizes 0 or 2 to 3276
+ * half-points, font names (runs and the document's) without `;`, bookmark
+ * links without `"`; dates as ISO 8601; and in every string only
  * characters XML 1.0 can carry. The caps: `MAX_NESTING`, `MAX_BLOCKS` (body,
  * header, footer, cells, notes and comment paragraphs together),
  * `MAX_INLINES` per paragraph, `MAX_CELLS` (grid slots of all tables) and
@@ -1134,11 +1181,37 @@ func checkBlocks(c as DocCheck, blocks as list of Block, depth as int, inNote as
             $c = checkInlines($c, $blocks[$i].inlines, $inNote);
         } elseif ($kind == "table") {
             $c = checkTable($c, $blocks[$i], $depth + 1, $inNote);
+        } elseif ($kind == "toc") {
+            checkContents($blocks[$i], $depth, $inNote);
+            $c = checkInlines($c, $blocks[$i].inlines, $inNote);
         } elseif ($kind != "pagebreak") {
             fail("unknown block kind " + quoted($kind));
         }
     }
     return $c;
+}
+
+/**
+ * Refuse a table of contents outside the model: its depth outside 1 to 6, a
+ * title that is not plain text, one inside a table or a note.
+ *
+ * @param b {Block} the `"toc"` block
+ * @param depth {int} table nesting depth
+ * @param inNote {bool} whether it is inside a footnote
+ * @throws {Error} kind "docs" when it breaks a rule
+ */
+func checkContents(b as Block, depth as int, inNote as bool) {
+    if ($b.level < 1 or $b.level > 6) {
+        fail("contents depth " + convert.toString($b.level) + " outside 1..6");
+    }
+    if ($depth > 0 or $inNote) {
+        fail("a table of contents inside a table or a note");
+    }
+    for (def x in $b.inlines) {
+        if ($x.kind != "text" or $x.link != "") {
+            fail("a table of contents' title is plain text: no links, pictures or notes");
+        }
+    }
 }
 
 /**
@@ -1190,25 +1263,71 @@ func checkTable(c as DocCheck, b as Block, depth as int, inNote as bool) {
         fail("headerRows " + convert.toString($b.headerRows) + " outside 0.." +
             convert.toString($rows));
     }
-    # reach is the last row a span from above covers.
-    def reach as int init -1;
+    # covered[x] counts the rows column x is still covered by a span from above,
+    # open how many columns the next row has covered.
+    def covered as list of int init [];
+    def open as int init 0;
     for (def ri in 0..$rows) {
         def n as int init len($b.rows[$ri].cells);
-        if ($n == 0 and $ri > $reach) {
+        if ($n == 0 and $open == 0) {
             fail("row " + convert.toString($ri + 1) + " of a table has no cells");
         }
-        for (def k in 0..$n) {
-            def rs as int init checkSpans(
-                $b.rows[$ri].cells[$k].colspan,
-                $b.rows[$ri].cells[$k].rowspan,
-                $rows - $ri);
-            $c.cells = $c.cells + $b.rows[$ri].cells[$k].colspan * $rs;
-            if ($c.cells > MAX_CELLS) {
-                failLimit("more than " + convert.toString(MAX_CELLS) + " table cells");
+        # the covered columns this row has not reached yet
+        def left as int init $open;
+        def col as int init 0;
+        def k as int init 0;
+        while ($k < $n or $left > 0) {
+            if ($col < len($covered) and $covered[$col] > 0) {
+                $covered[$col] = $covered[$col] - 1;
+                if ($covered[$col] == 0) {
+                    $open = $open - 1;
+                }
+                $left = $left - 1;
+                $col = $col + 1;
+                continue;
             }
-            $reach = math.max($reach, $ri + $rs - 1);
+            if ($k >= $n) {
+                # a writer fills the gap before a covered column with an empty cell
+                $c = countSlots($c, 1);
+                $col = $col + 1;
+                continue;
+            }
+            def cs as int init $b.rows[$ri].cells[$k].colspan;
+            def rs as int init checkSpans($cs, $b.rows[$ri].cells[$k].rowspan, $rows - $ri);
+            $c = countSlots($c, $cs * $rs);
+            while (len($covered) < $col + $cs) {
+                $covered[] = 0;
+            }
+            for (def x in $col..$col + $cs) {
+                if ($covered[$x] > 0) {
+                    fail("a cell in row " + convert.toString($ri + 1) + " of a table spans " +
+                        convert.toString($cs) + " columns, over one covered from above");
+                }
+                $covered[$x] = $rs - 1;
+            }
+            if ($rs > 1) {
+                $open = $open + $cs;
+            }
             $c = checkBlocks($c, $b.rows[$ri].cells[$k].blocks, $depth, $inNote);
+            $col = $col + $cs;
+            $k = $k + 1;
         }
+    }
+    return $c;
+}
+
+/**
+ * Count table grid slots against `MAX_CELLS`.
+ *
+ * @param c {DocCheck} the walk so far
+ * @param n {int} how many slots to add
+ * @return {DocCheck} the walk with them added
+ * @throws {Error} kind "limit" past `MAX_CELLS`
+ */
+func countSlots(c as DocCheck, n as int) {
+    $c.cells = $c.cells + $n;
+    if ($c.cells > MAX_CELLS) {
+        failLimit("more than " + convert.toString(MAX_CELLS) + " table cells");
     }
     return $c;
 }

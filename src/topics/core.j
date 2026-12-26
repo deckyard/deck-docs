@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # docs - errors, caps, and the XML text helpers every codec shares.
 # Spliced into docs.j via include - not a standalone module.
@@ -233,4 +233,48 @@ func entityBody(body as string) {
         fail("character reference " + quoted("&" + $body + ";") + " is not an XML character");
     }
     return convert.fromCodepoint($code);
+}
+
+/**
+ * The first name of a font list. LibreOffice writes a font and its
+ * substitutes as one name, `Liberation Serif;Times New Roman`.
+ *
+ * @param s {string} a font name, or several joined by `;`
+ * @return {string} the first name, without `;`
+ */
+func firstFont(s as string) {
+    def semi as int init strings.indexOf($s, ";");
+    if ($semi < 0) {
+        return $s;
+    }
+    return strings.trim($s[..$semi]);
+}
+
+/**
+ * Text with every line end (CRLF or a lone CR) as a line feed.
+ *
+ * @param s {string} the text
+ * @return {string} the text without carriage returns
+ */
+func lineFeeds(s as string) {
+    if (not strings.contains($s, "\r")) {
+        return $s;
+    }
+    return strings.replace(strings.replace($s, "\r\n", "\n"), "\r", "\n");
+}
+
+/**
+ * Count a picture's bytes against `MAX_INFLATED`: a package may show one
+ * picture at many sizes, each a `Media` holding the data.
+ *
+ * @param total {int} the bytes so far
+ * @param size {int} the picture's bytes
+ * @return {int} the new total
+ * @throws {Error} kind "limit" past the cap
+ */
+func countPictures(total as int, size as int) {
+    if ($total + $size > MAX_INFLATED) {
+        failLimit("the pictures hold more than " + convert.toString(MAX_INFLATED) + " bytes");
+    }
+    return $total + $size;
 }

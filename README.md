@@ -41,7 +41,7 @@ fs.writeBytes("letter.docx", docs.fillDocx(fs.readBytes("template.docx"), {"name
 
 ## Requirements
 
-Jennifer 0.29.0 or newer. No capability: every codec works on bytes; only
+Jennifer 0.31.0 or newer. No capability: every codec works on bytes; only
 `open` and `save` touch the disk, through `fs`. Not tested on `jennifer-tiny`.
 
 ## Development

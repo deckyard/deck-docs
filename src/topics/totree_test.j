@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # docs - white-box tests for the totree topic.
 # Spliced into docs_test.j via include - run with:
@@ -206,4 +206,30 @@ func testToPdfThrowsOnlyDocsAndLimit() {
     testing.assertThrows("pdfOfBrokenPicture", "docs");
     testing.assertThrows("pdfOfTinyPage", "docs");
     testing.assertThrows("pdfOfBadDocument", "docs");
+}
+
+func testToDoctreeContents() {
+    def d as Document init newDocument();
+    $d.blocks = [contents(2, "Contents")];
+    def t as doctree.Node init toDoctree($d);
+    testing.assertEqual($t.children[0].kind, "toc");
+    testing.assertEqual($t.children[0].title, "Contents");
+    testing.assertEqual($t.children[0].attrs["depth"], "2");
+}
+
+func testRepeatedNoteReferencesHaveIdsOfTheirOwn() {
+    def d as Document init newDocument();
+    $d.notes[] = Note{blocks: [paragraph([text("n1")])]};
+    $d.notes[] = Note{blocks: [paragraph([text("n2")])]};
+    def twice as Block init paragraph([noteRef(0), noteRef(1)]);
+    $d.blocks = [$twice, table([Row{cells: [cell([$twice])]}], 0), $twice];
+    def ids as list of string init [];
+    def html as string init toHtml($d);
+    for (def m in regex.findAll(' id="([^"]*)"', $html)) {
+        $ids[] = $m.groups[0];
+    }
+    testing.assertEqual(
+        $ids,
+        ["fnref-1", "fnref-2", "fnref-1-2", "fnref-2-2", "fnref-1-3", "fnref-2-3", "fn-1", "fn-2"]);
+    testing.assertEqual(strings.count($html, 'href="#fnref-1"'), 1);
 }

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # docs - white-box tests for the core topic.
 # Spliced into docs_test.j via include - run with:
@@ -57,4 +57,19 @@ func testCheckDepthIsALimit() {
 func testLocalName() {
     testing.assertEqual(localName("w:p"), "p");
     testing.assertEqual(localName("p"), "p");
+}
+
+func testFirstFontTakesTheFirstNameOfAList() {
+    testing.assertEqual(firstFont("Arial"), "Arial");
+    testing.assertEqual(firstFont("Liberation Serif;Times New Roman"), "Liberation Serif");
+    testing.assertEqual(firstFont(";x"), "");
+}
+
+func testLineFeeds() {
+    testing.assertEqual(lineFeeds("a\r\nb\rc\nd"), "a\nb\nc\nd");
+}
+
+func testPictureBytesAreCapped() {
+    testing.assertEqual(countPictures(5, MAX_INFLATED - 5), MAX_INFLATED);
+    testing.assertThrowsArgs("countPictures", [5, MAX_INFLATED - 4], "limit");
 }

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # docs - white-box tests for the docxread topic.
 # Spliced into docs_test.j via include - run with:
@@ -887,4 +887,69 @@ func testReadDocxDocumentFontsSkipThemeFonts() {
         '<w:style w:type="paragraph" w:styleId="H1"><w:name w:val="Heading 1"/>' +
         '<w:rPr><w:rFonts w:ascii="Georgia"/></w:rPr></w:style></w:styles>';
     testing.assertEqual(readDocx(dxtPack($parts, {})).fonts, fonts("", "Georgia", ""));
+}
+
+func testReadDocxWordContents() {
+    def body as string init '<w:sdt><w:sdtPr><w:id w:val="1"/><w:docPartObj>' +
+        '<w:docPartGallery w:val="Table of Contents"/><w:docPartUnique/></w:docPartObj>' +
+        '</w:sdtPr><w:sdtContent>' +
+        dxtP('<w:pPr><w:pStyle w:val="TOCHeading"/></w:pPr>', dxtR("", "Inhalt")) +
+        '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
+        '<w:r><w:instrText xml:space="preserve">' +
+        ' TOC \o "1-4" \h \z \u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/>' +
+        '</w:r><w:hyperlink w:anchor="_Toc1"><w:r><w:t>Intro</w:t></w:r></w:hyperlink></w:p>' +
+        '<w:p><w:r><w:t>More</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>' +
+        '</w:sdtContent></w:sdt>' + dxtP("", dxtR("", "after"));
+    def d as Document init dxtRead($body);
+    testing.assertEqual(len($d.blocks), 2);
+    testing.assertEqual($d.blocks[0].kind, "toc");
+    testing.assertEqual($d.blocks[0].level, 4);
+    testing.assertEqual(inlinesText($d.blocks[0].inlines), "Inhalt");
+    testing.assertEqual(plainText($d), "after");
+}
+
+func testReadDocxOtherContentControlKeepsItsText() {
+    def body as string init '<w:sdt><w:sdtPr><w:docPartObj>' +
+        '<w:docPartGallery w:val="Cover Pages"/>' +
+        '</w:docPartObj></w:sdtPr><w:sdtContent>' + dxtP("", dxtR("", "cover")) +
+        '</w:sdtContent></w:sdt>';
+    testing.assertEqual(plainText(dxtRead($body)), "cover");
+}
+
+func testReadDocxTakesTheFirstFontOfAList() {
+    def run as string init dxtR('<w:rFonts w:ascii="Liberation Serif;Times New Roman"/>', "x");
+    def d as Document init dxtRead(dxtP("", $run));
+    testing.assertEqual($d.blocks[0].inlines[0].style.font, "Liberation Serif");
+}
+
+func testReadDocxKeepsTheColumnsAfterAGridOffset() {
+    def row as string init dxtP("", dxtR("", "x"));
+    def d as Document init dxtRead(
+        "<w:tbl><w:tr>" + dxtTimes("<w:tc>" + $row + "</w:tc>", 3) + "</w:tr>" +
+            "<w:tr><w:trPr><w:gridBefore w:val=\"2\"/></w:trPr><w:tc>" + $row +
+            "</w:tc></w:tr></w:tbl>");
+    def cells as list of Cell init $d.blocks[0].rows[1].cells;
+    testing.assertEqual(len($cells), 2);
+    testing.assertEqual([$cells[0].colspan, len($cells[0].blocks)], [2, 0]);
+    testing.assertEqual(readDocx(writeDocx($d)).blocks[0].rows[1].cells[0].colspan, 2);
+}
+
+# A picture shown at 40x20, at 80x40 and at 40x20 again.
+func testReadDocxKeepsEachSizeOfAPicture() {
+    def body as string init "";
+    for (def size in ["cx=\"381000\" cy=\"190500\"", "cx=\"762000\" cy=\"381000\""]) {
+        $body = $body + "<w:r><w:drawing><wp:inline><wp:extent " + $size + "/><wp:docPr id=\"1\" " +
+            "name=\"P\"/><a:graphic><a:graphicData><pic:pic><pic:blipFill>" +
+            "<a:blip r:embed=\"rImg\"/></pic:blipFill></pic:pic></a:graphicData></a:graphic>" +
+            "</wp:inline></w:drawing></w:r>";
+    }
+    def d as Document init readDocx(dxtPack(
+        dxtParts(dxtP("", $body + $body), dxtRel("rImg", "image", "media/i.png")),
+        {"word/media/i.png": encoding.fromText("base64", DXT_PNG)}));
+    def got as list of string init [];
+    for (def x in $d.blocks[0].inlines) {
+        $got[] = $x.media;
+    }
+    testing.assertEqual($got, ["i.png", "i-2.png", "i.png", "i-2.png"]);
+    testing.assertEqual([$d.media[0].width, $d.media[1].width], [40, 80]);
 }

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # docs - the RTF writer (Rich Text Format 1.9.1, 7-bit ASCII).
 # Spliced into docs.j via include - not a standalone module.
@@ -56,6 +56,7 @@ def struct RtfStyleDef {
  * @field lists {int} how many list definitions there are
  * @field notes {list of Note} the footnotes, written where they are referred to
  * @field textWidth {int} the text column's width in twips
+ * @field body {list of Block} the body's blocks, which a table of contents lists
  */
 def struct RtfContext {
     media as map of string to int,
@@ -69,7 +70,8 @@ def struct RtfContext {
     styles as map of string to RtfStyleDef,
     lists as int,
     notes as list of Note,
-    textWidth as int
+    textWidth as int,
+    body as list of Block
 };
 
 /**
@@ -181,7 +183,8 @@ func rtfContext(d as Document) {
         styles: rtfStyles($used.fonts[$heading], $used.fonts[$code]),
         lists: len($d.lists),
         notes: $d.notes,
-        textWidth: $d.page.width - $d.page.marginLeft - $d.page.marginRight
+        textWidth: $d.page.width - $d.page.marginLeft - $d.page.marginRight,
+        body: $d.blocks
     };
 }
 
@@ -514,7 +517,7 @@ func rtfText(s as string) {
         return $s;
     }
     def p as list of string init [];
-    for (def ch in strings.chars($s)) {
+    for (def ch in strings.chars(lineFeeds($s))) {
         def cp as int init convert.toCodepoint($ch);
         if ($cp >= 0x20 and $cp < 0x7f) {
             if ($ch == '\' or $ch == '{' or $ch == '}') {
@@ -526,8 +529,6 @@ func rtfText(s as string) {
             $p[] = '\tab ';
         } elseif ($cp == 10) {
             $p[] = '\line ';
-        } elseif ($cp == 13) {
-            continue;
         } elseif ($cp == 0x7f) {
             $p[] = '\' + "'7f";
         } elseif ($cp < 0x20) {
@@ -599,8 +600,34 @@ func rtfBlock(
     if ($b.kind == "table") {
         return rtfTable($b, $ctx, $itap + 1, $width, $inNote);
     }
+    if ($b.kind == "toc") {
+        return rtfContents($b, contentsEntries($ctx.body, $b.level));
+    }
     # A page break: checkDocument allows no other kind.
     return '\pard\plain' + rtfTableWords($itap) + '\page\par' + "\n";
+}
+
+/**
+ * A table of contents: its title, then a `TOC` field whose result lists the
+ * headings (indented by level), which a word processor updates with page
+ * numbers.
+ *
+ * @param b {Block} the `"toc"` block
+ * @param entries {list of Block} the headings it lists
+ * @return {string} the RTF
+ */
+func rtfContents(b as Block, entries as list of Block) {
+    def p as list of string init [];
+    if (len($b.inlines) > 0) {
+        $p[] = '\pard\plain\keepn\b\fs32 ' + rtfText(inlinesText($b.inlines)) + '\par' + "\n";
+    }
+    $p[] = '{\field{\*\fldinst TOC \\o "1-' + convert.toString($b.level) + '" \\h}{\fldrslt ';
+    for (def e in $entries) {
+        $p[] = '\pard\plain\li' + convert.toString(($e.level - 1) * 220) + ' ' +
+            rtfText(inlinesText($e.inlines)) + '\par' + "\n";
+    }
+    $p[] = '}}' + "\n";
+    return strings.join($p, "");
 }
 
 /**
@@ -923,11 +950,15 @@ func rtfTableSlots(rows as list of Row) {
     # above, and span[c] the width of that span.
     def covered as list of int init [];
     def span as list of int init [];
+    # how many columns are covered from above in the next row
+    def open as int init 0;
     for (def r in $rows) {
         def row as list of list of int init [];
         def col as int init 0;
         def k as int init 0;
-        while ($k < len($r.cells) or ($col < len($covered) and $covered[$col] > 0)) {
+        # the covered columns this row has not reached yet
+        def left as int init $open;
+        while ($k < len($r.cells) or $left > 0) {
             if ($col < len($covered) and $covered[$col] > 0) {
                 def w as int init $span[$col];
                 for (def j in 0..$w) {
@@ -935,8 +966,18 @@ func rtfTableSlots(rows as list of Row) {
                 }
                 for (def x in $col..$col + $w) {
                     $covered[$x] = $covered[$x] - 1;
+                    if ($covered[$x] == 0) {
+                        $open = $open - 1;
+                    }
                 }
+                $left = $left - $w;
                 $col = $col + $w;
+                continue;
+            }
+            if ($k >= len($r.cells)) {
+                # the row ends before a covered column: an empty cell up to it
+                $row[] = [-1, 0, 0];
+                $col = $col + 1;
                 continue;
             }
             def c as Cell init $r.cells[$k];
@@ -951,6 +992,7 @@ func rtfTableSlots(rows as list of Row) {
                     $covered[$x] = $c.rowspan - 1;
                     $span[$x] = $c.colspan;
                 }
+                $open = $open + $c.colspan;
             }
             for (def j in 0..$c.colspan) {
                 def at as int init -1;

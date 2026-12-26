@@ -22,6 +22,7 @@ fs.writeBytes("copy.rtf", docs.writeRtf($d));
 
 | RTF | Document |
 | --- | --- |
+| a `TOC` field in the body | a `"toc"` block, its depth from `\o "1-N"` (3 without); its result (the entries) left out |
 | `\par`, `\pard`, `\sN`, `\qc \qr \qj` | paragraph; its role from the stylesheet (below), alignment as `align` |
 | `\b \i \ul \strike \super \sub \fN \fsN \cfN \highlightN \cbN`, `\plain` | `RunStyle`: what differs from the paragraph style's own formatting |
 | a monospace font (`\fmodern`, `\fprq1`, or a known name) | `code`; the font is named unless it is the code style's (else Courier New) |
@@ -48,7 +49,7 @@ fs.writeBytes("copy.rtf", docs.writeRtf($d));
 Unknown control words are ignored and unknown `{\*...}` destinations are
 skipped, as the format requires. Left out on purpose: first-page and
 left-page headers and footers, `\listtext` and `\pntext` (the rendered
-numbers), index and table-of-contents entries, bookmarks, shapes and text
+numbers), index entries, bookmarks, shapes and text
 boxes, sections (`\sect` only ends a paragraph).
 
 ### Paragraph roles
@@ -115,6 +116,7 @@ U+FFFF). The same document always gives the same bytes.
 | lists | one `\list` of nine levels per `ListDef` (`\levelnfc` 0, 1, 2, 3, 4 or 23, `\levelstartat`), list i as `\ls` i |
 | tables | `\trowd` rows, one cell per grid column: `\clmgf`/`\clmrg` for a column span, `\clvmgf`/`\clvmrg` for a row span, `\trhdr` header rows; tables in cells with `\itapN`, `\nestcell` and `\nesttableprops` |
 | links | `HYPERLINK` fields; `#name` as `\l "name"` |
+| a table of contents | its title as a bold paragraph, then a `TOC \o "1-N" \h` field whose result lists the headings, indented by level |
 | notes | `\footnote` at the reference, so an unreferenced note is not written |
 | pictures | `\pict\pngblip` or `\jpegblip` in hex, `\picwgoal` from the display size, alt text as `wzDescription` |
 | `header`, `footer`, `meta`, `page` | `\header`, `\footer`, `\info` (dates as `\creatim`/`\revtim`, the zone dropped), `\paperw` and margins |
@@ -141,4 +143,5 @@ header, footer, properties and page, with these differences:
 | `language`, comments | lost |
 | neighbouring text inlines of the same formatting | one inline |
 | an empty cell | a cell holding one empty paragraph |
+| a table of contents' title | a bold paragraph before the `"toc"` block (RTF's `TOC` field has no title) |
 | `"` in a link target | `%22` |

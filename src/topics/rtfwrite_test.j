@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # docs - white-box tests for the rtfwrite topic.
 # Spliced into docs_test.j via include - run with:
@@ -49,7 +49,7 @@ func testRtfWriteEscapesNonAsciiAsSignedUnicode() {
 
 func testRtfWriteEscapesBracesAndBackslashes() {
     testing.assertEqual(rtfText('a{b}c\d'), 'a\{b\}c\\d');
-    testing.assertEqual(rtfText("a\tb\nc\r"), 'a\tab b\line c');
+    testing.assertEqual(rtfText("a\tb\r\nc\rd"), 'a\tab b\line c\line d');
     testing.assertEqual(rtfText("plain text"), "plain text");
 }
 
@@ -306,4 +306,16 @@ func testWriteRtfSharesAFontNamedTwice() {
     $d.fonts = fonts("Courier New", "", "Courier New");
     def out as string init encoding.decode("utf-8", writeRtf($d));
     testing.assertContains($out, '{\fonttbl{\f0\fmodern\fprq1\fcharset0 Courier New;}}');
+}
+
+func testRtfContentsRoundTrip() {
+    def rtf as string init encoding.decode("utf-8", writeRtf(tocDocument()));
+    testing.assertContains($rtf, '{\field{\*\fldinst TOC \\o "1-2" \\h}{\fldrslt ');
+    testing.assertContains($rtf, '\li220 Deeper\par');
+    def back as Document init readRtf(writeRtf(tocDocument()));
+    # The title stays a paragraph of its own; the listed headings are left out.
+    testing.assertEqual(inlinesText($back.blocks[0].inlines), "Contents");
+    testing.assertEqual($back.blocks[1].kind, "toc");
+    testing.assertEqual($back.blocks[1].level, 2);
+    testing.assertEqual(len($back.blocks), 6);
 }

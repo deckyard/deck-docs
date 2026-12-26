@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 /**
  * docs - read, edit and write word-processing documents over one model.
@@ -23,8 +23,7 @@
  *   any format  {@link read} / {@link write} / {@link open} / {@link save} / {@link formatOf}
  *   doctree     {@link fromDoctree} / {@link fromMarkdown} / {@link toDoctree}
  *   render      {@link toHtml} / {@link toPdf}
- *   templates   {@link fillDocx} / {@link fillOdt} / {@link fillDocxWith} /
- *               {@link fillOdtWith} / {@link placeholders}
+ *   templates   {@link fillDocx} / {@link fillOdt} / {@link placeholders}
  *
  * The topic files under `topics/` are spliced in with `include`; this file is
  * the only compilable unit.

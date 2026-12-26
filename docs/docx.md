@@ -30,10 +30,11 @@ fs.writeBytes("report.pdf", docs.toPdf($d));
 | `w:hyperlink` (`r:id`, `w:anchor`) | `link`: the URL, `#anchor`, or both |
 | `HYPERLINK` field (`w:fldSimple`, or `w:fldChar` with `w:instrText`) | `link` on the field's result; `\l` gives `#anchor` |
 | any other field | its result text; the instruction is dropped |
+| `w:sdt` in the body whose `w:docPartGallery` is "Table of Contents" | a `"toc"` block: its depth from the `TOC` field's `\o "1-N"` (3 without), its title the text before the field; the entries left out |
 | `w:docDefaults` run font, `heading 1`'s, `Source Code`'s (else `Verbatim Char`'s) `w:rFonts w:ascii` | `fonts`: `body`, `heading` (`""` when it is the body font), `code`; a theme font (`w:asciiTheme`) as `""` |
 | `w:numPr` (direct or from the paragraph style) | `listId` and `listLevel`; one `ListDef` per numbering instance used, from its level 0 |
-| `w:tbl` | table; `w:gridSpan` as `colspan`, `w:vMerge` as `rowspan` with the covered cells left out, leading `w:tblHeader` rows as `headerRows`, tables in cells |
-| `w:drawing` (`wp:inline`, `wp:anchor`), `w:pict` (`v:imagedata`) | `"image"` inline and a `Media`; size from `wp:extent`, alt text from `wp:docPr` |
+| `w:tbl` | table; `w:gridSpan` as `colspan`, `w:vMerge` as `rowspan` with the covered cells left out, leading `w:tblHeader` rows as `headerRows`, tables in cells; `w:gridBefore` as an empty cell over the columns it skips |
+| `w:drawing` (`wp:inline`, `wp:anchor`), `w:pict` (`v:imagedata`) | `"image"` inline and a `Media`; size from `wp:extent` (one `Media` per size a picture is shown at), alt text from `wp:docPr` |
 | `w:footnoteReference`, `w:endnoteReference` | `"note"` inline; footnotes, then endnotes, in `notes` |
 | `w:commentReference` | `"comment"` inline; `comments` from `word/comments.xml` |
 | `w:ins`, `w:moveTo` / `w:del`, `w:moveFrom` | `change` `"insert"` / `"delete"` |
@@ -106,6 +107,10 @@ inside a note is dropped with its text kept.
 `HorizontalRule`, character styles `VerbatimChar`, `Hyperlink`,
 `FootnoteReference`), one numbering per list, the footnotes, the default
 header and footer, the page and the properties. Comments are not written.
+A `"toc"` block is a "Table of Contents" content control holding a title in
+`TOCHeading` and a `TOC \o "1-N" \h \z \u` field whose result lists the
+headings in `TOC1` to `TOC6`; `w:updateFields` in the settings has Word
+update it (with page numbers) when it opens the file.
 `fonts` go into the styles: `body` as the default run font (Calibri when
 `""`), `heading` on `Heading1` to `Heading6`, `Title` and `Subtitle`, `code`
 on `SourceCode` and `VerbatimChar` (Courier New when `""`).

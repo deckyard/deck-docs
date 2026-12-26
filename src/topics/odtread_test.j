@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # docs - white-box tests for the odtread topic.
 # Spliced into docs_test.j via include - run with:
@@ -616,8 +616,19 @@ func testReadOdtUnwrapsSectionsAndSkipsMarkers() {
         '<text:index-title><text:p>Contents</text:p></text:index-title>' +
         '<text:p>entry</text:p></text:index-body></text:table-of-content>';
     def d as Document init odttRead("", $body);
-    testing.assertEqual(plainText($d), "in section\ndeeper still\nafter jump\nContents\nentry");
+    testing.assertEqual(plainText($d), "in section\ndeeper still\nafter jump");
     testing.assertEqual($d.blocks[2].inlines[1].link, "#b");
+    testing.assertEqual($d.blocks[3].kind, "toc");
+    testing.assertEqual($d.blocks[3].level, 3);
+    testing.assertEqual(inlinesText($d.blocks[3].inlines), "Contents");
+}
+
+func testReadOdtContentsInASectionStaysItsText() {
+    def body as string init '<text:section text:name="S"><text:table-of-content>' +
+        '<text:table-of-content-source text:outline-level="2"/><text:index-body>' +
+        '<text:p>entry</text:p></text:index-body></text:table-of-content></text:section>';
+    def d as Document init odttRead("", $body);
+    testing.assertEqual(plainText($d), "entry");
 }
 
 func testReadOdtRefusesWhatIsNotAnOdt() {
@@ -946,7 +957,7 @@ func testReadOdtNormalisesWhatFilesWriteDifferently() {
         '<table:table-row/><table:table-row><table:table-cell><text:p>b</text:p>' +
         '</table:table-cell></table:table-row>');
     def d as Document init odttRead($auto, $body);
-    testing.assertEqual($d.blocks[0].inlines[0].style.font, "AB");
+    testing.assertEqual($d.blocks[0].inlines[0].style.font, "A");
     testing.assertEqual($d.blocks[0].inlines[0].style.size, 2);
     testing.assertEqual($d.blocks[0].inlines[1].link, "#ab");
     # notes do not nest: the inner one is text of the outer
@@ -1013,4 +1024,60 @@ func testReadOdtHelpers() {
         OdtUse{blocks: 3, cells: 6, text: 9});
     testing.assertThrowsArgs("odtCharge", [$u, MAX_BLOCKS, 0, 0], "limit");
     testing.assertEqual(len(odtOutermost([missingNode()])), 1);
+}
+
+func testReadOdtKeepsTheSpacesOfSpansInAComment() {
+    def d as Document init odttRead(
+        "",
+        '<text:p>a<office:annotation><text:p> Hello<text:span> big</text:span> world </text:p>' +
+            '</office:annotation></text:p>');
+    testing.assertEqual($d.comments[0].text, "Hello big world");
+}
+
+func testReadOdtSpacesBesideTrackedChanges() {
+    def tracked as string init '<text:tracked-changes><text:changed-region text:id="d1">' +
+        '<text:deletion><text:p>gone</text:p></text:deletion></text:changed-region>' +
+        '<text:changed-region text:id="i1"><text:insertion/></text:changed-region>' +
+        '</text:tracked-changes>';
+    def d as Document init odttRead(
+        "",
+        $tracked + '<text:p>a<text:change text:change-id="d1"/><text:s text:c="2"/>b</text:p>' +
+            '<text:p>a<text:change-start text:change-id="i1"/><text:s/><text:tab/>' +
+            '<text:line-break/><text:change-end text:change-id="i1"/>b</text:p>');
+    testing.assertEqual(plainText($d), "a  b\na \t\nb");
+    testing.assertEqual($d.blocks[0].inlines[1].text, "gone");
+    def changes as list of string init [];
+    for (def x in $d.blocks[1].inlines) {
+        $changes[] = $x.change;
+    }
+    testing.assertEqual($changes, ["", "insert", "insert", "insert", ""]);
+}
+
+func testReadOdtPictureNamedByAnIri() {
+    def png as bytes init encoding.fromText("base64", PNG_DOT);
+    def frame as string init '<text:p><draw:frame><draw:image xlink:href="Pictures/a%20b.png"/>' +
+        '</draw:frame></text:p>';
+    def content as string init odttContent("", "", $frame);
+    for (def member in ["Pictures/a b.png", "Pictures/a%20b.png"]) {
+        testing.assertEqual(len(readOdt(odttPack($content, "", {$member: $png})).media), 1);
+    }
+}
+
+func testReadOdtKeepsEachSizeOfAPicture() {
+    def body as string init "";
+    for (def size in ["1in", "2in", "2.54cm"]) {
+        $body = $body + '<draw:frame svg:width="' + $size + '" svg:height="1in">' +
+            '<draw:image xlink:href="Pictures/a.png"/></draw:frame>';
+    }
+    def content as string init odttContent("", "", "<text:p>" + $body + "</text:p>");
+    def d as Document init readOdt(odttPack(
+        $content,
+        "",
+        {"Pictures/a.png": encoding.fromText("base64", PNG_DOT)}));
+    def got as list of string init [];
+    for (def x in $d.blocks[0].inlines) {
+        $got[] = $x.media;
+    }
+    testing.assertEqual($got, ["a.png", "2-a.png", "a.png"]);
+    testing.assertEqual([$d.media[0].width, $d.media[1].width], [96, 192]);
 }

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # docs - white-box tests for the docxwrite topic.
 # Spliced into docs_test.j via include - run with:
@@ -192,4 +192,106 @@ func testDocxDocumentFontsRoundTrip() {
         fonts("Calibri", "", "Courier New"));
     $d.fonts = fonts("Arial", "Arial", "");
     testing.assertEqual(readDocx(writeDocx($d)).fonts, fonts("Arial", "", "Courier New"));
+}
+
+func tocDocument() {
+    def d as Document init newDocument();
+    $d.blocks = [
+        contents(2, "Contents"),
+        heading(1, [text("One & two")]),
+        paragraph([text("Body")]),
+        heading(2, [text("Deeper")]),
+        heading(3, [text("Too deep")])
+    ];
+    return $d;
+}
+
+func testWriteDocxContents() {
+    def xml as string init docxPart(tocDocument(), "word/document.xml");
+    testing.assertContains($xml, "<w:docPartGallery w:val=\"Table of Contents\"/>");
+    testing.assertContains($xml, "TOC \\o \"1-2\" \\h \\z \\u");
+    testing.assertContains($xml, "<w:pStyle w:val=\"TOCHeading\"/>");
+    testing.assertContains($xml, "<w:pStyle w:val=\"TOC1\"/></w:pPr><w:r><w:fldChar");
+    testing.assertContains($xml, "One &amp; two");
+    testing.assertContains(
+        $xml,
+        "<w:pStyle w:val=\"TOC2\"/></w:pPr><w:r><w:t xml:space=\"preserve\">Deeper</w:t></w:r>" +
+            "<w:r><w:fldChar w:fldCharType=\"end\"/>");
+    testing.assertFalse(strings.contains($xml, "TOC3"));
+    testing.assertContains(
+        docxPart(tocDocument(), "word/settings.xml"),
+        "<w:updateFields w:val=\"true\"/>");
+    testing.assertContains(docxPart(tocDocument(), "word/styles.xml"), "w:styleId=\"TOC6\"");
+    testing.assertFalse(strings.contains(
+        docxPart(newDocument(), "word/settings.xml"),
+        "updateFields"));
+}
+
+func testWriteDocxContentsWithoutHeadings() {
+    def d as Document init newDocument();
+    $d.blocks = [contents(3, "")];
+    def back as Document init readDocx(writeDocx($d));
+    testing.assertEqual(len($back.blocks), 1);
+    testing.assertEqual($back.blocks[0].kind, "toc");
+    testing.assertEqual($back.blocks[0].level, 3);
+    testing.assertEqual(len($back.blocks[0].inlines), 0);
+}
+
+func testDocxContentsRoundTrip() {
+    def back as Document init readDocx(writeDocx(tocDocument()));
+    testing.assertEqual(len($back.blocks), 5);
+    testing.assertEqual($back.blocks[0].kind, "toc");
+    testing.assertEqual($back.blocks[0].level, 2);
+    testing.assertEqual(inlinesText($back.blocks[0].inlines), "Contents");
+    testing.assertEqual(inlinesText($back.blocks[1].inlines), "One & two");
+}
+
+func testWriteDocxNamesTheTypeOfEveryPicture() {
+    def png as bytes init encoding.fromText("base64", PNG_DOT);
+    def d as Document init newDocument();
+    for (def n in ["a.png", "B.PNG", "photo", "my pic", "c.gif"]) {
+        $d = addMedia($d, $n, $png, 0, 0);
+    }
+    def types as string init docxPart($d, "[Content_Types].xml");
+    testing.assertEqual(strings.count($types, "<Override PartName=\"/word/media/"), 3);
+    testing.assertContains($types, 'PartName="/word/media/photo" ContentType="image/png"');
+    testing.assertContains($types, 'PartName="/word/media/my%20pic" ContentType="image/png"');
+    # a PNG named .gif has a Default of another type
+    testing.assertContains($types, 'PartName="/word/media/c.gif" ContentType="image/png"');
+}
+
+func testEachDrawingHasAnIdOfItsOwn() {
+    def d as Document init addMedia(
+        newDocument(),
+        "a.png",
+        encoding.fromText("base64", PNG_DOT),
+        0,
+        0);
+    def p as Block init paragraph([image("a.png", "")]);
+    $d.blocks = [paragraph([image("a.png", ""), image("a.png", ""), noteRef(0)])];
+    $d.notes[] = Note{blocks: [$p]};
+    $d.header = [$p];
+    $d.footer = [$p];
+    def b as map of string to bytes init unzip(writeDocx($d), "DOCX");
+    def ids as list of string init [];
+    for (def part in ["document", "footnotes", "header1", "footer1"]) {
+        def x as string init partText($b, "word/" + $part + ".xml", "DOCX");
+        for (def m in regex.findAll('<(?:wp:docPr|pic:cNvPr) id="([^"]*)" name="([^"]*)"', $x)) {
+            $ids[] = $m.groups[0] + " " + $m.groups[1];
+        }
+    }
+    testing.assertEqual(
+        $ids,
+        [
+            "1 Picture 1",
+            "1 a.png",
+            "2 Picture 2",
+            "2 a.png",
+            "3 Picture 3",
+            "3 a.png",
+            "4 Picture 4",
+            "4 a.png",
+            "5 Picture 5",
+            "5 a.png"
+        ]);
 }

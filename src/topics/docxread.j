@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # docs - read a DOCX (Office Open XML) file into the document model.
 # Spliced into docs.j via include - not a standalone module.
@@ -702,7 +702,7 @@ func dxNamespaces(src as bytes, root as Node, body as Node) {
         }
         def el as xml.Value init xml.element("empty");
         try {
-            $el = xml.decodeWith($tag, xml.DecodeOptions{namespaces: $out});
+            $el = xml.decode($tag, xml.DecodeOptions{namespaces: $out});
         } catch (e) {
             if (isGeneric($e.kind)) {
                 throw $e;
@@ -765,7 +765,7 @@ func dxReadStyles(root as xml.Value) {
                 $st.hasRpr = true;
                 def f as list of xml.Value init dxChild($c, "rFonts");
                 if (len($f) > 0) {
-                    $st.font = dxAttr($f[0], "ascii");
+                    $st.font = firstFont(dxAttr($f[0], "ascii"));
                 }
             }
         }
@@ -792,7 +792,7 @@ func dxDocFonts(root as xml.Value, styles as map of string to DxStyle) {
         }
     }
     if (len($el) > 0) {
-        $f.body = dxAttr($el[0], "ascii");
+        $f.body = firstFont(dxAttr($el[0], "ascii"));
     }
     def code as string init "";
     def verbatim as string init "";
@@ -813,11 +813,7 @@ func dxDocFonts(root as xml.Value, styles as map of string to DxStyle) {
     if ($f.heading == $f.body) {
         $f.heading = "";
     }
-    # a semicolon ends a font name in RTF's font table
-    return fonts(
-        strings.replace($f.body, ";", ""),
-        strings.replace($f.heading, ";", ""),
-        strings.replace($f.code, ";", ""));
+    return $f;
 }
 
 /**
@@ -1033,7 +1029,7 @@ func dxApplyRpr(base as RunStyle, rpr as xml.Value) {
             $st.highlight = dxAttr($c, "val") != "none";
         } elseif ($ln == "rFonts") {
             if (dxHasAttr($c, "ascii")) {
-                $st.font = dxAttr($c, "ascii");
+                $st.font = firstFont(dxAttr($c, "ascii"));
             }
         }
     }
@@ -1452,6 +1448,8 @@ func dxBlocks(
             $acc = dxParagraph($acc, $src, $child, $ctx);
         } elseif ($ln == "tbl") {
             $acc = dxTable($acc, $src, $child, $ctx, $depth + 1);
+        } elseif ($ln == "sdt" and $depth == 0 and dxIsContents($src, $child, $ctx)) {
+            $acc = dxAddBlock($acc, dxContents($src, $child, $ctx));
         } elseif ($ln == "sdt" or $ln == "customXml" or $ln == "ins" or $ln == "del" or $ln ==
             "moveTo" or
             $ln == "moveFrom" or $ln == "smartTag") {
@@ -1464,6 +1462,99 @@ func dxBlocks(
         $child = dxNext($src, $child.end, $limit, $ctx.closes);
     }
     return $acc;
+}
+
+/**
+ * Whether a content control is a table of contents: its `w:docPartGallery`
+ * is "Table of Contents", as Word and LibreOffice write one.
+ *
+ * @param src {bytes} the part
+ * @param node {Node} the `w:sdt` element
+ * @param ctx {DxContext} the read context
+ * @return {bool} true for a table of contents
+ */
+func dxIsContents(src as bytes, node as Node, ctx as DxContext) {
+    def pr as Node init dxFirst($src, $node, "sdtPr", $ctx.closes);
+    if (not isNode($pr)) {
+        return false;
+    }
+    dxClosed($pr);
+    def props as xml.Value init decodeLeaf($src, $pr, $ctx.namespaces);
+    for (def g in dxDescendants($props, "docPartGallery", 0)) {
+        if (dxAttr($g, "val") == "Table of Contents") {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * A table of contents read as one `"toc"` block: its depth from the `TOC`
+ * field's `\o "1-N"` switch (3 without one), its title the text of the
+ * paragraphs before the field begins. The entries are left out: they are
+ * the document's headings, which a writer lists again.
+ *
+ * @param src {bytes} the part
+ * @param node {Node} the `w:sdt` element
+ * @param ctx {DxContext} the read context
+ * @return {Block} the `"toc"` block
+ * @throws {Error} kind "docs" for malformed XML
+ */
+func dxContents(src as bytes, node as Node, ctx as DxContext) {
+    def depth as int init 3;
+    def title as list of string init [];
+    def content as Node init dxContent($src, $node, $ctx.closes);
+    if ($content.innerEnd > $content.openEnd) {
+        def body as xml.Value init decodeLeaf($src, $content, $ctx.namespaces);
+        def begun as bool init false;
+        for (def p in dxDescendants($body, "p", 0)) {
+            def instr as list of string init [];
+            for (def t in dxDescendants($p, "instrText", 0)) {
+                $instr[] = xml.text($t);
+            }
+            def found as regex.Match init regex.find('\\o\s*"1-([1-9])"', strings.join($instr, ""));
+            if ($found.start >= 0) {
+                $depth = math.min(convert.toInt($found.groups[0]), 6);
+            }
+            if (len(dxDescendants($p, "fldChar", 0)) > 0) {
+                $begun = true;
+            }
+            if (not $begun) {
+                def words as list of string init [];
+                for (def t in dxDescendants($p, "t", 0)) {
+                    $words[] = xml.text($t);
+                }
+                def line as string init strings.trim(strings.join($words, ""));
+                if ($line != "") {
+                    $title[] = $line;
+                }
+            }
+        }
+    }
+    return contents($depth, strings.join($title, " "));
+}
+
+/**
+ * The descendant elements of a local name, in document order.
+ *
+ * @param el {xml.Value} the element
+ * @param local {string} the local name wanted
+ * @param depth {int} how deep the walk is
+ * @return {list of xml.Value} the elements
+ * @throws {Error} kind "limit" past `MAX_NESTING` levels
+ */
+func dxDescendants(el as xml.Value, local as string, depth as int) {
+    checkDepth($depth, "a table of contents");
+    def out as list of xml.Value init [];
+    for (def c in xml.children($el)) {
+        if (xml.localName($c) == $local) {
+            $out[] = $c;
+        }
+        for (def d in dxDescendants($c, $local, $depth + 1)) {
+            $out[] = $d;
+        }
+    }
+    return $out;
 }
 
 /**
@@ -2216,6 +2307,21 @@ func dxTable(acc as DxBlocksOut, src as bytes, node as Node, ctx as DxContext, d
             dxGridCount(dxChildVal($pr, "gridAfter"), "a grid offset (w:gridAfter)", 0);
         }
         def cells as list of Cell init [];
+        if ($col > 0) {
+            # the model has no offset: an empty cell keeps the columns after it in place
+            $acc = dxCountCells($acc, $col);
+            def gap as Cell init cell([]);
+            $gap.colspan = $col;
+            $cells[] = $gap;
+            $spans[] = 1;
+            for (def k in 0..$col) {
+                if ($k < len($origin)) {
+                    $origin[$k] = -1;
+                } else {
+                    $origin[] = -1;
+                }
+            }
+        }
         for (def tc in dxUnwrap([], $src, $tr, "tc", $ctx.closes, 0)) {
             def span as int init 1;
             def merge as string init "";
@@ -2841,6 +2947,9 @@ func dxResolve(d as Document, nums as map of string to ListDef, parts as map of 
     def mediaMap as map of string to string init {};
     def byPath as map of string to string init {};
     def used as map of string to bool init {};
+    def held as int init 0;
+    # part path to the number its next media tries first
+    def next as map of string to int init {};
     def lists as list of ListDef init [];
     def media as list of Media init [];
     def types as list of string init ["image/png", "image/jpeg", "image/gif"];
@@ -2867,7 +2976,8 @@ func dxResolve(d as Document, nums as map of string to ListDef, parts as map of 
             }
             def bits as list of string init strings.split($key, "\n");
             def part as string init $bits[0];
-            if (maps.has($byPath, $part)) {
+            def unsized as bool init $bits[1] == "0" or $bits[2] == "0";
+            if (maps.has($byPath, $part) and ($unsized or $byPath[$part] == "")) {
                 $mediaMap[$key] = $byPath[$part];
                 continue;
             }
@@ -2880,14 +2990,29 @@ func dxResolve(d as Document, nums as map of string to ListDef, parts as map of 
                 $mediaMap[$key] = "";
                 continue;
             }
-            def name as string init dxMediaName($part, $used);
-            $used[$name] = true;
             def w as int init convert.toInt($bits[1]);
             def h as int init convert.toInt($bits[2]);
             if ($w <= 0 or $h <= 0) {
                 $w = $info[1];
                 $h = $info[2];
             }
+            # one media per size a picture is shown at; a drawing without a size
+            # takes the picture as it was first shown
+            def shownAs as string init dxMediaKey($part, $w, $h);
+            if (maps.has($byPath, $shownAs)) {
+                $mediaMap[$key] = $byPath[$shownAs];
+                continue;
+            }
+            $held = countPictures($held, len($parts[$part]));
+            def from as int init 2;
+            if (maps.has($next, $part)) {
+                $from = $next[$part];
+                $next[$part] = $from + 1;
+            } else {
+                $next[$part] = 2;
+            }
+            def name as string init dxMediaName($part, $used, $from);
+            $used[$name] = true;
             $media[] = Media{
                 name: $name,
                 contentType: $types[$info[0]],
@@ -2895,7 +3020,10 @@ func dxResolve(d as Document, nums as map of string to ListDef, parts as map of 
                 width: math.max($w, 1),
                 height: math.max($h, 1)
             };
-            $byPath[$part] = $name;
+            $byPath[$shownAs] = $name;
+            if (not maps.has($byPath, $part)) {
+                $byPath[$part] = $name;
+            }
             $mediaMap[$key] = $name;
         }
     }
@@ -2933,15 +3061,16 @@ func dxPictureInfo(data as bytes, name as string) {
 }
 
 /**
- * A unique media name from a part's file name.
+ * A unique media name from a part's file name, percent-decoded.
  *
  * @param part {string} the media part's path
  * @param used {map of string to bool} the names already taken
+ * @param from {int} the number to try first when the name is taken
  * @return {string} the name
  */
-func dxMediaName(part as string, used as map of string to bool) {
+func dxMediaName(part as string, used as map of string to bool, from as int) {
     def slash as int init strings.lastIndexOf($part, "/");
-    def base as string init $part[$slash + 1..];
+    def base as string init plainPartName($part[$slash + 1..]);
     if (not maps.has($used, $base)) {
         return $base;
     }
@@ -2952,7 +3081,7 @@ func dxMediaName(part as string, used as map of string to bool) {
         $stem = $base[..$dot];
         $ext = $base[$dot..];
     }
-    def n as int init 2;
+    def n as int init $from;
     while (maps.has($used, $stem + "-" + convert.toString($n) + $ext)) {
         $n = $n + 1;
     }
