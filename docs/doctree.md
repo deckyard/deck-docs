@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Doctree and Markdown
 
 The bundled `doctree` is the tree `markdown`, `rst` and `myst` parse into and

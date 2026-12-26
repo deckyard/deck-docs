@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # RTF
 
 `readRtf` reads a Rich Text Format file (`.rtf`, as Microsoft™ Word™,
