@@ -56,7 +56,8 @@ def struct RtfStyleDef {
  * @field lists {int} how many list definitions there are
  * @field notes {list of Note} the footnotes, written where they are referred to
  * @field textWidth {int} the text column's width in twips
- * @field body {list of Block} the body's blocks, which a table of contents lists
+ * @field contents {map of int to list of ContentsEntry} what a table of contents
+ *   of each depth lists
  */
 def struct RtfContext {
     media as map of string to int,
@@ -71,15 +72,15 @@ def struct RtfContext {
     lists as int,
     notes as list of Note,
     textWidth as int,
-    body as list of Block
+    contents as map of int to list of ContentsEntry
 };
 
 /**
  * Write a document as RTF.
  *
- * The file is 7-bit ASCII. Comments are not written, nor the document
- * language; a footnote is written where it is referred to, so a note no inline
- * refers to is left out.
+ * The file is 7-bit ASCII. Comments, deleted tracked text and the document
+ * language are not written, inserted tracked text is plain text; a footnote is
+ * written where it is referred to, so a note no inline refers to is left out.
  *
  * @param d {Document} the document
  * @return {bytes} the `.rtf` file
@@ -184,7 +185,7 @@ func rtfContext(d as Document) {
         lists: len($d.lists),
         notes: $d.notes,
         textWidth: $d.page.width - $d.page.marginLeft - $d.page.marginRight,
-        body: $d.blocks
+        contents: contentsEntries($d)
     };
 }
 
@@ -487,10 +488,7 @@ func rtfInfo(m as Meta) {
  * @return {string} `\yrN\moN\dyN\hrN\minN\secN`
  */
 func rtfTime(iso as string) {
-    def m as regex.Match init regex.find(
-        '^(\d{4})-(\d{2})-(\d{2})(?:[T ' +
-            '](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$',
-        $iso);
+    def m as regex.Match init regex.find(ISO_DATE, $iso);
     def words as list of string init ['\yr', '\mo', '\dy', '\hr', '\min', '\sec'];
     def out as string init "";
     for (def i in 0..6) {
@@ -601,7 +599,7 @@ func rtfBlock(
         return rtfTable($b, $ctx, $itap + 1, $width, $inNote);
     }
     if ($b.kind == "toc") {
-        return rtfContents($b, contentsEntries($ctx.body, $b.level));
+        return rtfContents($b, $ctx.contents[$b.level]);
     }
     # A page break: checkDocument allows no other kind.
     return '\pard\plain' + rtfTableWords($itap) + '\page\par' + "\n";
@@ -613,10 +611,10 @@ func rtfBlock(
  * numbers.
  *
  * @param b {Block} the `"toc"` block
- * @param entries {list of Block} the headings it lists
+ * @param entries {list of ContentsEntry} the headings it lists
  * @return {string} the RTF
  */
-func rtfContents(b as Block, entries as list of Block) {
+func rtfContents(b as Block, entries as list of ContentsEntry) {
     def p as list of string init [];
     if (len($b.inlines) > 0) {
         $p[] = '\pard\plain\keepn\b\fs32 ' + rtfText(inlinesText($b.inlines)) + '\par' + "\n";
@@ -624,7 +622,7 @@ func rtfContents(b as Block, entries as list of Block) {
     $p[] = '{\field{\*\fldinst TOC \\o "1-' + convert.toString($b.level) + '" \\h}{\fldrslt ';
     for (def e in $entries) {
         $p[] = '\pard\plain\li' + convert.toString(($e.level - 1) * 220) + ' ' +
-            rtfText(inlinesText($e.inlines)) + '\par' + "\n";
+            rtfText($e.text) + '\par' + "\n";
     }
     $p[] = '}}' + "\n";
     return strings.join($p, "");
@@ -697,6 +695,10 @@ func rtfInlines(inlines as list of Inline, ctx as RtfContext, inNote as bool) {
     def p as list of string init [];
     def i as int init 0;
     while ($i < len($inlines)) {
+        if ($inlines[$i].change == "delete") {
+            $i = $i + 1;
+            continue;
+        }
         def target as string init $inlines[$i].link;
         if ($target == "") {
             $p[] = rtfInline($inlines[$i], $ctx, $inNote);
@@ -732,7 +734,7 @@ func rtfFieldTarget(target as string) {
 }
 
 /**
- * One inline.
+ * One inline, `""` for deleted tracked text.
  *
  * @param x {Inline} the inline
  * @param ctx {RtfContext} the write context
@@ -741,6 +743,9 @@ func rtfFieldTarget(target as string) {
  * @throws {Error} kind "docs" for a GIF picture
  */
 func rtfInline(x as Inline, ctx as RtfContext, inNote as bool) {
+    if ($x.change == "delete") {
+        return "";
+    }
     def props as string init rtfRunProps($x.style, $ctx);
     if ($x.kind == "text") {
         if ($props == "") {

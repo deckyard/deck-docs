@@ -502,3 +502,234 @@ func testALoneCarriageReturnIsALineEnd() {
         testing.assertEqual(plainText(read(write($d, $format))), "one\ntwo\nthree");
     }
 }
+
+# A tracked document: a deletion in plain text, one in a link of its own and
+# one inside a kept link.
+func deletedDocument() {
+    def gone as Inline init text("SECRET ");
+    $gone.change = "delete";
+    def goneLink as Inline init link("GONE", "https://gone.example/");
+    $goneLink.change = "delete";
+    def inLink as Inline init link("HIDDEN", "https://kept.example/");
+    $inLink.change = "delete";
+    def added as Inline init text("new ");
+    $added.change = "insert";
+    def d as Document init newDocument();
+    $d.blocks[] = paragraph([
+        $gone,
+        text("The "),
+        $added,
+        $goneLink,
+        link("li", "https://kept.example/"),
+        $inLink,
+        link("nk", "https://kept.example/")
+    ]);
+    return $d;
+}
+
+func testEveryWriterLeavesDeletedTextOut() {
+    def d as Document init deletedDocument();
+    for (def f in ["docx", "odt", "rtf"]) {
+        def b as bytes init write($d, $f);
+        def back as Document init read($b);
+        testing.assertEqual(plainText($back), "The new link");
+        testing.assertEqual(len($back.blocks[0].inlines), 2);
+        testing.assertEqual($back.blocks[0].inlines[1].link, "https://kept.example/");
+    }
+    testing.assertFalse(strings.contains(
+        partText(unzip(writeDocx($d), "DOCX"), "word/_rels/document.xml.rels", "DOCX"),
+        "gone.example"));
+    testing.assertFalse(strings.contains(encoding.decode("utf-8", writeRtf($d)), "gone.example"));
+    testing.assertFalse(strings.contains(
+        partText(unzip(writeOdt($d), "ODT"), "content.xml", "ODT"),
+        "gone.example"));
+}
+
+# Only a paragraph's links are written; the inlines of another block are not.
+func testDocxLinksComeFromParagraphs() {
+    def b as Block init pageBreak();
+    $b.inlines = [link("x", "https://stray.example/")];
+    def d as Document init newDocument();
+    $d.blocks = [$b];
+    testing.assertFalse(strings.contains(
+        partText(unzip(writeDocx($d), "DOCX"), "word/_rels/document.xml.rels", "DOCX"),
+        "stray.example"));
+}
+
+# What a writer repeats counts at every place against the caps on the whole
+# document: a note's content at each reference, a picture at each inline that
+# shows it, the headings in each table of contents.
+func testCheckDocumentChargesNotesPerReference() {
+    def tabs as list of Inline init [];
+    for (def i in 0..1000) {
+        $tabs[] = tab();
+    }
+    def d as Document init newDocument();
+    $d = addNote($d, [paragraph($tabs)]);
+    for (def i in 0..100) {
+        $d.blocks[] = paragraph([noteRef(0)]);
+    }
+    checkDocument($d);
+    def deleted as Inline init noteRef(0);
+    $deleted.change = "delete";
+    def refs as list of Inline init [];
+    def gone as list of Inline init [];
+    for (def i in 0..MAX_DOC_INLINES // 1000) {
+        $refs[] = noteRef(0);
+        $gone[] = $deleted;
+    }
+    $d.blocks = [paragraph($gone)];
+    checkDocument($d);
+    $d.blocks = [paragraph($refs)];
+    testing.assertThrowsArgs("checkDocument", [$d], "limit");
+    # Blocks and characters are charged like inlines.
+    def blocks as list of Block init [];
+    for (def i in 0..MAX_BLOCKS // 100) {
+        $blocks[] = pageBreak();
+    }
+    $d.notes[0].blocks = $blocks;
+    testing.assertThrowsArgs("checkDocument", [$d], "limit");
+    $d.notes[0].blocks = [paragraph([text(strings.replicate("x", MAX_TEXT // 100))])];
+    testing.assertThrowsArgs("checkDocument", [$d], "limit");
+}
+
+func testCheckDocumentChargesPicturesPerReference() {
+    def d as Document init newDocument();
+    def png as bytes init binary.concat(
+        encoding.fromText("base64", PNG_DOT),
+        binary.make(MAX_INFLATED // 200));
+    $d = addMedia($d, "a.png", $png, 1, 1);
+    def shown as list of Inline init [];
+    for (def i in 0..100) {
+        $shown[] = image("a.png", "");
+    }
+    $d.blocks = [paragraph($shown)];
+    checkDocument($d);
+    $d.blocks = [paragraph($shown), paragraph($shown)];
+    testing.assertThrowsArgs("checkDocument", [$d], "limit");
+}
+
+func testCheckDocumentChargesContentsPerTable() {
+    def d as Document init newDocument();
+    for (def i in 0..450) {
+        $d.blocks[] = heading(2, [text("h")]);
+    }
+    for (def i in 0..100) {
+        $d.blocks[] = contents(2, "");
+    }
+    checkDocument($d);
+    for (def i in 0..400) {
+        $d.blocks[] = contents(2, "");
+    }
+    testing.assertThrowsArgs("checkDocument", [$d], "limit");
+    # A depth above every heading lists nothing.
+    for (def i in 0..len($d.blocks)) {
+        if ($d.blocks[$i].kind == "toc") {
+            $d.blocks[$i].level = 1;
+        }
+    }
+    checkDocument($d);
+}
+
+func testEveryWriterListsTheBodysHeadingsInAHeader() {
+    def d as Document init newDocument();
+    $d.blocks = [heading(1, [text("Chapter")])];
+    $d.header = [contents(2, "")];
+    testing.assertContains(docxPart($d, "word/header1.xml"), "Chapter");
+    testing.assertContains(
+        partText(unzip(writeOdt($d), "ODT"), "styles.xml", "ODT"),
+        ">Chapter</text:p>");
+    testing.assertEqual(strings.count(encoding.decode("utf-8", writeRtf($d)), "Chapter"), 2);
+}
+
+func testListStartsAreBounded() {
+    testing.assertEqual(numbering("decimal", 2147483647).start, 2147483647);
+    testing.assertThrowsArgs("numberingOf", ["decimal", 2147483648], "docs");
+    def d as Document init newDocument();
+    def l as ListDef init numbering("decimal", 1);
+    $l.start = 2147483648;
+    $d.lists = [$l];
+    testing.assertThrowsArgs("checkDocument", [$d], "docs");
+}
+
+func testPicturesTakePossibleSizes() {
+    def png as bytes init encoding.fromText("base64", PNG_DOT);
+    for (def side in [-1, math.MAX_INT]) {
+        testing.assertThrowsArgs("addMedia", [newDocument(), "a.png", $png, $side, 1], "docs");
+        testing.assertThrowsArgs("addMedia", [newDocument(), "a.png", $png, 1, $side], "docs");
+        testing.assertThrowsArgs("addMedia", [newDocument(), "a.png", $png, $side, 0], "docs");
+    }
+    def d as Document init newDocument();
+    $d.page.marginLeft = math.MAX_INT;
+    $d.page.marginRight = math.MAX_INT;
+    testing.assertThrowsArgs("checkDocument", [$d], "docs");
+}
+
+func testDatesMustExist() {
+    for (def bad in [
+        "2026-02-30",
+        "2026-13-01",
+        "2026-00-10",
+        "2025-02-29",
+        "2026-01-01T24:00:01",
+        "2026-01-01T10:61:00"
+    ]) {
+        def d as Document init newDocument();
+        $d.meta.created = $bad;
+        testing.assertThrowsArgs("checkDocument", [$d], "docs");
+    }
+    def d as Document init newDocument();
+    $d.meta.created = "2024-02-29T10:11:12Z";
+    for (def got in [readDocx(writeDocx($d)), readOdt(writeOdt($d)), readRtf(writeRtf($d))]) {
+        testing.assertContains($got.meta.created, "2024-02-29T10:11");
+    }
+}
+
+func testPictureNamesAreSafeToWrite() {
+    def png as bytes init encoding.fromText("base64", PNG_DOT);
+    testing.assertThrowsArgs(
+        "checkDocument",
+        [addMedia(newDocument(), "a\n.png", $png, 1, 1)],
+        "docs");
+    def d as Document init addMedia(newDocument(), "a.png", $png, 1, 1);
+    # names differing in case alone are one file on some systems
+    testing.assertThrowsArgs("addMedia", [$d, "A.PNG", $png, 1, 1], "docs");
+    $d.media[] = $d.media[0];
+    $d.media[1].name = "A.png";
+    testing.assertThrowsArgs("checkDocument", [$d], "docs");
+}
+
+func testAltTextKeepsItsWhiteSpace() {
+    def d as Document init addMedia(
+        newDocument(),
+        "a.png",
+        encoding.fromText("base64", PNG_DOT),
+        1,
+        1);
+    $d.blocks = [paragraph([image("a.png", "one\ttwo\nthree")])];
+    testing.assertEqual(readDocx(writeDocx($d)).blocks[0].inlines[0].text, "one\ttwo\nthree");
+}
+
+/**
+ * Tables nested in each other, a paragraph in the innermost.
+ *
+ * @param n {int} how many
+ * @return {Document} the document
+ */
+func tablesInTables(n as int) {
+    def d as Document init newDocument();
+    $d.blocks = [paragraph([text("deep")])];
+    for (def i in 0..$n) {
+        $d.blocks = [table([Row{cells: [cell($d.blocks)]}], 0)];
+    }
+    return $d;
+}
+
+func testTablesNestAsDeepInEveryFormat() {
+    def d as Document init tablesInTables(MAX_NESTING);
+    checkDocument($d);
+    for (def got in [readDocx(writeDocx($d)), readOdt(writeOdt($d)), readRtf(writeRtf($d))]) {
+        testing.assertEqual(strings.trim(plainText($got)), "deep");
+    }
+    testing.assertThrowsArgs("checkDocument", [tablesInTables(MAX_NESTING + 1)], "limit");
+}

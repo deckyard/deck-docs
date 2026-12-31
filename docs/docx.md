@@ -27,6 +27,7 @@ fs.writeBytes("report.pdf", docs.toPdf($d));
 | `w:hyperlink` (`r:id`, `w:anchor`) | `link`: the URL, `#anchor`, or both |
 | `HYPERLINK` field (`w:fldSimple`, or `w:fldChar` with `w:instrText`) | `link` on the field's result; `\l` gives `#anchor` |
 | any other field | its result text; the instruction is dropped |
+| `w:vanish` (on the run, else its character style, else the paragraph's style) | hidden text, dropped; a paragraph whose mark is hidden and that holds nothing else is left out, as are a note only hidden text refers to and a hidden picture |
 | `w:sdt` in the body whose `w:docPartGallery` is "Table of Contents" | a `"toc"` block: its depth from the `TOC` field's `\o "1-N"` (3 without), its title the text before the field; the entries left out |
 | `w:docDefaults` run font, `heading 1`'s, `Source Code`'s (else `Verbatim Char`'s) `w:rFonts w:ascii` | `fonts`: `body`, `heading` (`""` when it is the body font), `code`; a theme font (`w:asciiTheme`) as `""` |
 | `w:numPr` (direct or from the paragraph style) | `listId` and `listLevel`; one `ListDef` per numbering instance used, from its level 0 |
@@ -85,16 +86,21 @@ inline's `link`.
 | not a ZIP, no `[Content_Types].xml`, no `_rels/.rels`, no main document | `"docs"` |
 | malformed XML anywhere in a part (checked by core `xml` first): an unterminated tag, a stray close tag, an unquoted attribute, a DOCTYPE, a character XML forbids | `"docs"` |
 | a span below 1, a negative grid offset, a font size outside 2 to 3276 half-points, a page side of 0 or less, anything `checkDocument` refuses | `"docs"` |
-| a relationship, footnote, endnote or comment id that is not there | `"docs"` |
+| a relationship, footnote, endnote or comment id that is not there; a note or comment without an id, or with one used before | `"docs"` |
 | a field end or separator without its begin, a field not ended in its part | `"docs"` |
 | an on/off value other than `0 1 true false on off`, a bad number, colour or alignment | `"docs"` |
 | a vertical merge with no cell above to continue | `"docs"` |
-| more than `MAX_BLOCKS` blocks, `MAX_CELLS` cells or `MAX_TEXT` characters in the whole document, more than `MAX_INLINES` inlines in a paragraph | `"limit"` |
+| more than `MAX_BLOCKS` blocks, `MAX_CELLS` cells, `MAX_DOC_INLINES` inlines or `MAX_TEXT` characters in the whole document, more than `MAX_INLINES` inlines in a paragraph | `"limit"` |
 | a span, `gridBefore` / `gridAfter` or vertical merge past `MAX_SPAN`; more than `MAX_NESTING` open fields; tables, rows, cells or content controls nested past `MAX_NESTING`; the container caps | `"limit"` |
+
+What a file states once and a document holds many times counts every time, on
+reading and on writing: a note at each reference to it, a picture's bytes at
+each inline that shows it, the headings in each table of contents.
 
 A style reference that names no style is read as body text, as Word does.
 Negative top and bottom page margins (Word's "exactly") are read as their
-absolute value, a date that is not ISO 8601 as `""`, and a note reference
+absolute value, a date that is not ISO 8601
+or does not exist (`2026-02-30`) as `""`, and a note reference
 inside a note is dropped with its text kept.
 
 ## Writing
@@ -103,7 +109,10 @@ inside a note is dropped with its text kept.
 `Subtitle`, `Quote`, `SourceCode`, `Caption`, `Term`, `Definition`,
 `HorizontalRule`, character styles `VerbatimChar`, `Hyperlink`,
 `FootnoteReference`), one numbering per list, the footnotes, the default
-header and footer, the page and the properties. Comments are not written.
+header and footer, the page and the properties. Comments are not written;
+deleted tracked text is left out and inserted text written as plain text.
+Dates are written as `YYYY-MM-DD` or `YYYY-MM-DDThh:mm:ss`, with the fraction
+and zone they have.
 A `"toc"` block is a "Table of Contents" content control holding a title in
 `TOCHeading` and a `TOC \o "1-N" \h \z \u` field whose result lists the
 headings in `TOC1` to `TOC6`; `w:updateFields` in the settings has Word
@@ -123,6 +132,8 @@ on `SourceCode` and `VerbatimChar` (Courier New when `""`).
 | neighbouring text inlines of the same formatting | one inline |
 | an empty table cell | one empty paragraph |
 | a colour in lower case | upper case |
+| tracked changes | deleted text left out, inserted text without its `change` |
+| comments | left out |
 
 ## HTML and PDF
 

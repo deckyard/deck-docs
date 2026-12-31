@@ -227,19 +227,6 @@ func testFillRefusesAValueXmlCannotCarry() {
     testing.assertThrowsArgs("fillDocxValue", ["x\u0001"], "docs");
 }
 
-func testFillWithStillFills() {
-    def rows as map of string to list of map of string to string init {"items": [{"name": "Pen"}]};
-    def d as Document init newDocument();
-    $d.blocks[] = textTable([["\{\{items.name\}\}"]], 0);
-    def opts as FillOptions init FillOptions{rows: $rows};
-    testing.assertEqual(
-        fillDocxWith(writeDocx($d), {}, $rows), # lint-disable: L301
-        fillDocx(writeDocx($d), {}, $opts));
-    testing.assertEqual(
-        fillOdtWith(writeOdt($d), {}, $rows), # lint-disable: L301
-        fillOdt(writeOdt($d), {}, $opts));
-}
-
 func testBracesInAValueAreText() {
     def d as Document init newDocument();
     $d.blocks[] = textTable([["\{\{items.name\}\}"]], 0);
@@ -309,4 +296,108 @@ func testFillOdtLeavesTheWhiteSpaceAroundAValue() {
         }
     }
     testing.assertContains($filled, "<text:p>\n  v\n  b</text:p>");
+}
+
+func tagTemplate(body as string) {
+    return archive.pack(
+        "zip",
+        [
+            archive.Entry{name: "[Content_Types].xml", data: encoding.encode("utf-8", "<Types/>")},
+            archive.Entry{
+                name: "word/document.xml",
+                data: encoding.encode(
+                    "utf-8",
+                    "<w:document><w:body>" + $body +
+                        "</w:body></w:document>")
+            },
+            archive.Entry{name: "word/header1.xml", data: encoding.encode("utf-8", "<w:hdr/>")}
+        ]);
+}
+
+func testTemplateTagsAreCapped() {
+    def tpl as bytes init tagTemplate(strings.replicate("<w:p/>", MAX_TAGS + 1));
+    testing.assertThrowsArgs("fillDocx", [$tpl, {}], "limit");
+    testing.assertThrowsArgs("placeholders", [$tpl], "limit");
+    # Over the parts together.
+    def used as TemplateUse init chargeTemplate(TemplateUse{tags: 0, chars: 0}, MAX_TAGS - 1, 0);
+    testing.assertEqual(fillXml("<a/>", docxDialect(), {}, {}, $used).used.tags, MAX_TAGS);
+    testing.assertThrowsArgs("fillXml", ["<a><b/></a>", docxDialect(), {}, {}, $used], "limit");
+}
+
+# Rows repeated in repeated rows multiply: refused before any is written.
+func nestedRows(tables as int) {
+    def p as string init "<w:p><w:r><w:t>\{\{items.v\}\}</w:t></w:r></w:p>";
+    def inner as string init "";
+    for (def i in 0..$tables) {
+        $inner = "<w:tbl><w:tr><w:tc>" + $p + $inner + "</w:tc></w:tr></w:tbl>";
+    }
+    return tagTemplate($inner);
+}
+
+func fillNested(tables as int, records as int) {
+    def items as list of map of string to string init [];
+    for (def i in 0..$records) {
+        $items[] = {"v": "r"};
+    }
+    return fillDocx(nestedRows($tables), {}, FillOptions{rows: {"items": $items}});
+}
+
+func testRepeatedRowsAreCapped() {
+    def doc as string init filledPart(fillNested(3, 3), "word/document.xml");
+    testing.assertEqual(strings.count($doc, "<w:tr>"), 3 + 9 + 27);
+    testing.assertThrowsArgs("fillNested", [20, 10], "limit");
+    # A row written no time costs nothing, whatever it holds.
+    testing.assertFalse(strings.contains(
+        filledPart(fillNested(20, 0), "word/document.xml"),
+        "<w:tr>"));
+}
+
+func testRowKeysBelongToTheInnermostRow() {
+    def row as string init "<w:tr><w:p><w:t>\{\{a.x\}\}</w:t></w:p></w:tr>";
+    def tokens as list of string init xmlTokens("<w:tr>" + $row +
+        "<w:p><w:t>\{\{b.</w:t><w:t>x\}\}" +
+        "</w:t></w:p></w:tr>" + "<w:tr><w:p><w:t>\{\{c\}\}</w:t></w:p>" + $row + "</w:tr>");
+    def spans as map of int to RowSpan init templateRows(
+        $tokens,
+        docxDialect(),
+        {"a": [], "b": [], "c": []});
+    def keys as list of string init [];
+    for (def i in 0..len($tokens)) {
+        if (maps.has($spans, $i)) {
+            $keys[] = $spans[$i].key;
+            testing.assertEqual($tokens[$spans[$i].end], "</w:tr>");
+        }
+    }
+    testing.assertEqual($keys, ["b", "a", "", "a"]);
+    testing.assertThrowsArgs(
+        "templateRows",
+        [xmlTokens("<w:tr><w:tr></w:tr>"), docxDialect(), {}],
+        ERROR_KIND);
+}
+
+func testRowsWithoutAKeyAreScannedOnce() {
+    def deep as int init 1500;
+    def open as string init strings.replicate("<w:tr><w:tc>", $deep);
+    def close as string init strings.replicate("</w:tc></w:tr>", $deep);
+    def small as string init strings.replicate("<w:tr><w:tc></w:tc></w:tr>", $deep);
+    def none as TemplateUse init TemplateUse{tags: 0, chars: 0};
+    def rows as map of string to list of map of string to string init {"items": []};
+    def t0 as int init time.unixMilliseconds(time.now());
+    testing.assertEqual(fillXml($small, docxDialect(), {}, $rows, $none).xml, $small);
+    def t1 as int init time.unixMilliseconds(time.now());
+    testing.assertEqual(
+        fillXml($open + $close, docxDialect(), {}, $rows, $none).xml,
+        $open + $close);
+    def t2 as int init time.unixMilliseconds(time.now());
+    testing.assertTrue($t2 - $t1 < 10 * ($t1 - $t0) + 500);
+}
+
+func testFindPlaceholdersTakesTheInnermostBraces() {
+    testing.assertEqual(
+        findPlaceholders("\{\{ a \{\{b\}\}\}\} \{\{\{c\}\}\} \{\{\}\} \{\{d\}\}"),
+        [["5", "10", "b"], ["14", "19", "c"], ["26", "31", "d"]]);
+    def many as string init strings.replicate("\{\{ x", 120000) + "\}\}";
+    def t0 as int init time.unixMilliseconds(time.now());
+    testing.assertEqual(len(findPlaceholders($many)), 1);
+    testing.assertTrue(time.unixMilliseconds(time.now()) - $t0 < 2000);
 }

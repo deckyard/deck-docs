@@ -117,7 +117,7 @@ func attributeText(attrs as map of string to string) {
     }
     def out as list of string init [];
     for (def name in $attrs) {
-        $out[] = " " + $name + "=\"" + xmlEscape($attrs[$name]) + "\"";
+        $out[] = " " + $name + "=\"" + xmlAttribute($attrs[$name]) + "\"";
     }
     return strings.join($out, "");
 }

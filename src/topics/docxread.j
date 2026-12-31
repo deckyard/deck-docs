@@ -60,12 +60,29 @@ def struct DxStyle {
  * @field level {int} a heading's level
  * @field numId {string} the numbering the style carries, or `""`
  * @field ilvl {int} that numbering's level, or -1
+ * @field vanish {int} whether its text is hidden (`dxVanish`)
  */
 def struct DxParaStyle {
     style as string,
     level as int,
     numId as string,
-    ilvl as int
+    ilvl as int,
+    vanish as int
+};
+
+/**
+ * A container that declares namespace prefixes of its own.
+ *
+ * @field start {int} the offset of its open tag
+ * @field end {int} the offset of its close tag
+ * @field parent {int} the index of the scope it is in, -1 for none
+ * @field names {map of string to string} its prefixes to their URIs
+ */
+def struct DxScope {
+    start as int,
+    end as int,
+    parent as int,
+    names as map of string to string
 };
 
 /**
@@ -73,6 +90,10 @@ def struct DxParaStyle {
  *
  * @field paraStyles {map of string to DxParaStyle} paragraph style id to its role
  * @field charStyles {map of string to RunStyle} character style id to its formatting
+ * @field charVanish {map of string to int} character style id to whether its
+ *   text is hidden (`dxVanish`)
+ * @field hides {bool} whether the styles or the part name `w:vanish` at all,
+ *   so that a run of any other part is not asked
  * @field defaultPara {string} the default paragraph style's id
  * @field nums {map of string to ListDef} numbering id to its list definition
  * @field rels {DxRels} the relationships of the part being read
@@ -80,6 +101,7 @@ def struct DxParaStyle {
  * @field endnotes {map of string to int} endnote id to note index
  * @field comments {map of string to int} comment id to comment index
  * @field namespaces {map of string to string} the prefixes the part's root declares
+ * @field scopes {list of DxScope} the containers below it that declare more, in order
  * @field closes {map of int to int} the part's index of the elements the walk
  *   descends (`dxIndex`): open tag offset to close tag offset, -1 when unclosed
  * @field inNote {bool} whether the part read is a footnotes or endnotes part,
@@ -88,6 +110,8 @@ def struct DxParaStyle {
 def struct DxContext {
     paraStyles as map of string to DxParaStyle,
     charStyles as map of string to RunStyle,
+    charVanish as map of string to int,
+    hides as bool,
     defaultPara as string,
     nums as map of string to ListDef,
     rels as DxRels,
@@ -95,6 +119,7 @@ def struct DxContext {
     endnotes as map of string to int,
     comments as map of string to int,
     namespaces as map of string to string,
+    scopes as list of DxScope,
     closes as map of int to int,
     inNote as bool
 };
@@ -124,11 +149,15 @@ def struct DxField {
  * @field blocks {int} blocks, table cells' blocks included (`MAX_BLOCKS`)
  * @field cells {int} grid cells of every table, spans counted whole (`MAX_CELLS`)
  * @field chars {int} characters of text and field instructions (`MAX_TEXT`)
+ * @field inlines {int} inlines of every paragraph (`MAX_DOC_INLINES`)
+ * @field hidden {bool} whether a note reference was left out as hidden text
  */
 def struct DxTally {
     blocks as int,
     cells as int,
-    chars as int
+    chars as int,
+    inlines as int,
+    hidden as bool
 };
 
 /**
@@ -262,9 +291,10 @@ def const DX_EMU_PER_PX as int init 9525;
  *   `[Content_Types].xml`, no main document, a broken relationship, malformed
  *   XML, a value the model cannot hold (a span below 1, a font size outside 2
  *   to 3276 half-points, a page without a positive size); kind "limit" past
- *   `MAX_BLOCKS` blocks, `MAX_CELLS` table cells or `MAX_TEXT` characters in
- *   the whole document, `MAX_INLINES` inlines in a paragraph, a span past
- *   `MAX_SPAN`, `MAX_NESTING` levels or open fields, or the container caps
+ *   `MAX_BLOCKS` blocks, `MAX_CELLS` table cells, `MAX_DOC_INLINES` inlines or
+ *   `MAX_TEXT` characters in the whole document, `MAX_INLINES` inlines in a
+ *   paragraph, a span past `MAX_SPAN`, `MAX_NESTING` levels or open fields, or
+ *   the container caps
  * @example
  *   def d as docs.Document init docs.readDocx(fs.readBytes("report.docx"));
  *   io.printf("%s\n", docs.plainText($d));
@@ -313,6 +343,8 @@ func dxRead(raw as bytes) {
     def ctx as DxContext init DxContext{
         paraStyles: dxParaStyles($styles),
         charStyles: dxCharStyles($styles),
+        charVanish: dxCharVanish($styles),
+        hides: $stylesPart != "" and dxNamesVanish($parts[$stylesPart]),
         defaultPara: $defaultPara,
         nums: {},
         rels: $rels,
@@ -320,6 +352,7 @@ func dxRead(raw as bytes) {
         endnotes: {},
         comments: {},
         namespaces: {},
+        scopes: [],
         closes: {},
         inNote: false
     };
@@ -338,7 +371,7 @@ func dxRead(raw as bytes) {
         $parts,
         $footPart,
         $ctx,
-        DxTally{blocks: 0, cells: 0, chars: 0});
+        DxTally{blocks: 0, cells: 0, chars: 0, inlines: 0, hidden: false});
     def endn as DxNotesOut init dxReadNotes($parts, $endPart, $ctx, $foot.tally);
     def com as DxNotesOut init dxReadComments($parts, $commentPart, $ctx, $endn.tally);
     def src as bytes init $parts[$main];
@@ -350,7 +383,9 @@ func dxRead(raw as bytes) {
     }
     dxClosed($body);
     $ctx.namespaces = dxNamespaces($src, $root, $body);
+    $ctx.hides = $ctx.hides or dxNamesVanish($src);
     $ctx.closes = dxIndex($src);
+    $ctx.scopes = dxScopes($src, $body.openEnd, $ctx);
     # The body is read into the document it is returned in, and every later
     # change is made through `$got.doc`, so the body is never copied.
     def got as DxBlocksOut init dxBlocks(
@@ -370,7 +405,7 @@ func dxRead(raw as bytes) {
     $got.doc.comments = $com.comments;
     $got.doc.fonts = $docFonts;
     if (isNode($got.sect)) {
-        def sect as xml.Value init decodeLeaf($src, $got.sect, $ctx.namespaces);
+        def sect as xml.Value init decodeLeaf($src, $got.sect, dxNamesAt($ctx, $got.sect.start));
         $got.doc.page = dxPage($sect, $got.doc.page);
         def hdr as string init dxSectionPart($sect, "headerReference", $rels);
         if ($hdr != "") {
@@ -388,6 +423,9 @@ func dxRead(raw as bytes) {
     def corePart as string init dxFindRel($pkg, "/core-properties");
     if ($corePart != "" and maps.has($parts, $corePart)) {
         $got.doc.meta = dxMeta(dxPartXml($parts, $corePart));
+    }
+    if ($got.tally.hidden) {
+        $got.doc = dropUnreferred($got.doc);
     }
     def found as DxFound init dxResolve($got.doc, $ctx.nums, $parts);
     # Only the blocks that refer to a list or a picture are rewritten.
@@ -696,24 +734,137 @@ func dxFindRel(rels as DxRels, suffix as string) {
 func dxNamespaces(src as bytes, root as Node, body as Node) {
     def out as map of string to string init {};
     for (def n in [$root, $body]) {
-        def tag as string init byteText($src, $n.start, $n.openEnd);
-        if (not strings.endsWith($tag, "/>")) {
-            $tag = $tag[..len($tag) - 1] + "/>";
+        def names as map of string to string init dxDeclared($src, $n, $out);
+        for (def name in $names) {
+            $out[$name] = $names[$name];
         }
-        def el as xml.Value init xml.element("empty");
-        try {
-            $el = xml.decode($tag, xml.DecodeOptions{namespaces: $out});
-        } catch (e) {
-            if (isGeneric($e.kind)) {
-                throw $e;
+    }
+    return $out;
+}
+
+/**
+ * The namespace prefixes an element declares.
+ *
+ * @param src {bytes} the part
+ * @param n {Node} the element
+ * @param around {map of string to string} the prefixes declared outside it
+ * @return {map of string to string} prefix to namespace URI
+ * @throws {Error} kind "docs" for an open tag that is not well-formed
+ */
+func dxDeclared(src as bytes, n as Node, around as map of string to string) {
+    def out as map of string to string init {};
+    def tag as string init byteText($src, $n.start, $n.openEnd);
+    if (not strings.endsWith($tag, "/>")) {
+        $tag = $tag[..len($tag) - 1] + "/>";
+    }
+    def el as xml.Value init xml.element("empty");
+    try {
+        $el = xml.decode($tag, xml.DecodeOptions{namespaces: $around});
+    } catch (e) {
+        if (isGeneric($e.kind)) {
+            throw $e;
+        }
+        fail("the open tag " + quoted($n.name) + " is not well-formed: " + $e.message);
+    }
+    for (def a in xml.attrs($el)) {
+        if (strings.startsWith($a, "xmlns:")) {
+            $out[$a[6..]] = xml.attr($el, $a);
+        }
+    }
+    return $out;
+}
+
+/**
+ * The containers of a part (`DX_INDEXED`) that declare prefixes of their own.
+ *
+ * @param src {bytes} the part
+ * @param from {int} the offset past the open tags `dxNamespaces` has read
+ * @param ctx {DxContext} the part's context, its index and prefixes read
+ * @return {list of DxScope} the containers, in document order
+ */
+func dxScopes(src as bytes, from as int, ctx as DxContext) {
+    def out as list of DxScope init [];
+    def probe as bytes init probeOf("xmlns:");
+    def n as int init len($src);
+    def parent as int init -1;
+    def at as int init indexOfByte($src, $probe, $from, $n);
+    def lt as int init $from;
+    def seen as int init $from;
+    while ($at >= 0) {
+        # an attribute value holds no `<`: the nearest one before opens the tag,
+        # the tag of the last hit when there is none since
+        def back as int init $at;
+        while ($back > $seen and $src[$back] != LT) {
+            $back = $back - 1;
+        }
+        if ($src[$back] == LT) {
+            $lt = $back;
+        }
+        $seen = $at;
+        def next as int init $at + 1;
+        if (maps.has($ctx.closes, $lt) and $ctx.closes[$lt] >= 0) {
+            def node as Node init dxIndexedNode($src, $lt, $n, $ctx.closes[$lt]);
+            if ($at < $node.openEnd) {
+                while ($parent >= 0 and $out[$parent].end < $lt) {
+                    $parent = $out[$parent].parent;
+                }
+                $out[] = DxScope{start: $lt, end: $node.innerEnd, parent: $parent, names: {}};
+                $parent = len($out) - 1;
+                # the element's own prefixes over those around it
+                def around as map of string to string init dxNamesIn(
+                    $ctx.namespaces,
+                    $out,
+                    $parent);
+                $out[$parent].names = dxDeclared($src, $node, $around);
+                $next = $node.openEnd;
             }
-            fail("the open tag " + quoted($n.name) + " is not well-formed: " + $e.message);
         }
-        for (def a in xml.attrs($el)) {
-            if (strings.startsWith($a, "xmlns:")) {
-                $out[$a[6..]] = xml.attr($el, $a);
-            }
+        $at = indexOfByte($src, $probe, $next, $n);
+    }
+    return $out;
+}
+
+/**
+ * The prefixes in effect at an offset of a part.
+ *
+ * @param ctx {DxContext} the part's context
+ * @param at {int} the offset of an element
+ * @return {map of string to string} prefix to namespace URI
+ */
+func dxNamesAt(ctx as DxContext, at as int) {
+    def lo as int init 0;
+    def hi as int init len($ctx.scopes);
+    # the last scope starting at or before the offset
+    while ($lo < $hi) {
+        def mid as int init ($lo + $hi) // 2;
+        if ($ctx.scopes[$mid].start <= $at) {
+            $lo = $mid + 1;
+        } else {
+            $hi = $mid;
         }
+    }
+    def i as int init $lo - 1;
+    while ($i >= 0 and $ctx.scopes[$i].end < $at) {
+        $i = $ctx.scopes[$i].parent;
+    }
+    return dxNamesIn($ctx.namespaces, $ctx.scopes, $i);
+}
+
+/**
+ * A part's prefixes with those of a scope and the scopes around it.
+ *
+ * @param base {map of string to string} the prefixes the part's root declares
+ * @param scopes {list of DxScope} the part's scopes
+ * @param i {int} the innermost scope's index, -1 for none
+ * @return {map of string to string} prefix to namespace URI
+ */
+func dxNamesIn(base as map of string to string, scopes as list of DxScope, i as int) {
+    if ($i < 0) {
+        return $base;
+    }
+    def out as map of string to string init dxNamesIn($base, $scopes, $scopes[$i].parent);
+    for (def name in $scopes[$i].names) {
+        $out[$name] = $scopes[$i].names[$name];
     }
     return $out;
 }
@@ -908,7 +1059,7 @@ func dxParaStyles(styles as map of string to DxStyle) {
         if ($styles[$id].kind != "paragraph") {
             continue;
         }
-        def r as DxParaStyle init DxParaStyle{style: "", level: 0, numId: "", ilvl: -1};
+        def r as DxParaStyle init DxParaStyle{style: "", level: 0, numId: "", ilvl: -1, vanish: -1};
         def outline as int init -1;
         def font as string init "";
         for (def sid in dxChain($styles, $id)) {
@@ -931,6 +1082,9 @@ func dxParaStyles(styles as map of string to DxStyle) {
             }
             if ($r.ilvl < 0) {
                 $r.ilvl = $s.ilvl;
+            }
+            if ($r.vanish < 0 and $s.hasRpr) {
+                $r.vanish = dxVanish($s.rpr);
             }
         }
         if ($r.style == "" and $outline >= 0 and $outline <= 5) {
@@ -983,6 +1137,82 @@ func dxCharStyles(styles as map of string to DxStyle) {
         $out[$id] = $st;
     }
     return $out;
+}
+
+/**
+ * Whether run properties hide the text (`w:vanish`).
+ *
+ * @param rpr {xml.Value} a `w:rPr` element
+ * @return {int} 1 for hidden, 0 for shown, -1 when they do not say
+ */
+func dxVanish(rpr as xml.Value) {
+    def out as int init -1;
+    for (def v in dxChild($rpr, "vanish")) {
+        $out = 0;
+        if (dxOn($v)) {
+            $out = 1;
+        }
+    }
+    return $out;
+}
+
+/**
+ * Whether a part holds the name `vanish`.
+ *
+ * @param src {bytes} the part
+ * @return {bool} whether it does
+ */
+func dxNamesVanish(src as bytes) {
+    return indexOfByte($src, probeOf("vanish"), 0, len($src)) >= 0;
+}
+
+/**
+ * Whether each character style hides its text, the nearest style of its
+ * chain that says so deciding.
+ *
+ * @param styles {map of string to DxStyle} every style
+ * @return {map of string to int} character style id to what `dxVanish` gives
+ */
+func dxCharVanish(styles as map of string to DxStyle) {
+    def out as map of string to int init {};
+    for (def id in $styles) {
+        if ($styles[$id].kind != "character") {
+            continue;
+        }
+        def v as int init -1;
+        for (def sid in dxChain($styles, $id)) {
+            if ($v < 0 and $styles[$sid].hasRpr) {
+                $v = dxVanish($styles[$sid].rpr);
+            }
+        }
+        $out[$id] = $v;
+    }
+    return $out;
+}
+
+/**
+ * Whether a run or a paragraph mark is hidden: its own properties decide,
+ * then its character style, then the paragraph's style.
+ *
+ * @param el {xml.Value} the `w:r` or `w:pPr` element
+ * @param ctx {DxContext} the read context
+ * @param base {bool} whether the paragraph's style hides its text
+ * @return {bool} whether it is hidden
+ */
+func dxHidden(el as xml.Value, ctx as DxContext, base as bool) {
+    for (def rpr in dxChild($el, "rPr")) {
+        def v as int init dxVanish($rpr);
+        if ($v < 0) {
+            def rs as string init dxChildVal($rpr, "rStyle");
+            if (maps.has($ctx.charVanish, $rs)) {
+                $v = $ctx.charVanish[$rs];
+            }
+        }
+        if ($v >= 0) {
+            return $v == 1;
+        }
+    }
+    return $base;
 }
 
 /**
@@ -1129,7 +1359,8 @@ func dxListDef(fmt as string, start as int) {
  * @param part {string} the part's path, or `""` for none
  * @param first {int} the index of the first note
  * @return {map of string to int} id to index
- * @throws {Error} kind "docs" for a part the relationships name but the archive lacks
+ * @throws {Error} kind "docs" for a part the relationships name but the
+ *   archive lacks, or an id missing or used twice
  */
 func dxNoteIds(parts as map of string to bytes, part as string, first as int) {
     def out as map of string to int init {};
@@ -1146,7 +1377,15 @@ func dxNoteIds(parts as map of string to bytes, part as string, first as int) {
     def child as Node init nextChild($src, $root.openEnd, $root.innerEnd);
     while (isNode($child)) {
         if (dxIsNote($src, $child)) {
-            $out[nodeAttr($src, $child, "id")] = $n;
+            def id as string init nodeAttr($src, $child, "id");
+            if ($id == "") {
+                fail("a " + localName($child.name) + " without an id in " + quoted($part));
+            }
+            if (maps.has($out, $id)) {
+                fail("the " + localName($child.name) + " id " + quoted($id) + " is used twice in " +
+                    quoted($part));
+            }
+            $out[$id] = $n;
             $n = $n + 1;
         }
         $child = nextChild($src, $child.end, $root.innerEnd);
@@ -1196,6 +1435,7 @@ func dxReadNotes(
     while (isNode($child)) {
         if (dxIsNote($src, $child)) {
             dxClosed($child);
+            $c.namespaces = dxNamespaces($src, $root, $child);
             def got as DxBlocksOut init dxBlocks(
                 dxNoBlocks($out.tally),
                 $src,
@@ -1237,6 +1477,7 @@ func dxReadComments(
     while (isNode($child)) {
         if (dxIsNote($src, $child)) {
             dxClosed($child);
+            $c.namespaces = dxNamespaces($src, $root, $child);
             def got as DxBlocksOut init dxBlocks(
                 dxNoBlocks($out.tally),
                 $src,
@@ -1278,7 +1519,9 @@ func dxPartContext(
     def c as DxContext init $ctx;
     $c.rels = dxReadRels($parts, $part);
     $c.namespaces = dxNamespaces($src, $root, $root);
+    $c.hides = $ctx.hides or dxNamesVanish($src);
     $c.closes = dxIndex($src);
+    $c.scopes = dxScopes($src, $root.openEnd, $c);
     return $c;
 }
 
@@ -1418,6 +1661,22 @@ func dxCountChars(acc as DxBlocksOut, n as int) {
 }
 
 /**
+ * Count a finished paragraph's inlines against `MAX_DOC_INLINES`.
+ *
+ * @param acc {DxBlocksOut} the accumulator, moved in and out
+ * @param n {int} how many inlines were read
+ * @return {DxBlocksOut} the accumulator with them counted
+ * @throws {Error} kind "limit" past `MAX_DOC_INLINES` inlines in the document
+ */
+func dxCountInlines(acc as DxBlocksOut, n as int) {
+    $acc.tally.inlines = $acc.tally.inlines + $n;
+    if ($acc.tally.inlines > MAX_DOC_INLINES) {
+        failLimit("more than " + convert.toString(MAX_DOC_INLINES) + " inlines");
+    }
+    return $acc;
+}
+
+/**
  * Read body content: paragraphs, tables, and the content controls and custom
  * XML around them. The accumulator is moved in and out (`$acc = dxBlocks($acc,
  * ...)`), so a long body is not copied per paragraph.
@@ -1479,7 +1738,7 @@ func dxIsContents(src as bytes, node as Node, ctx as DxContext) {
         return false;
     }
     dxClosed($pr);
-    def props as xml.Value init decodeLeaf($src, $pr, $ctx.namespaces);
+    def props as xml.Value init decodeLeaf($src, $pr, dxNamesAt($ctx, $pr.start));
     for (def g in dxDescendants($props, "docPartGallery", 0)) {
         if (dxAttr($g, "val") == "Table of Contents") {
             return true;
@@ -1505,7 +1764,7 @@ func dxContents(src as bytes, node as Node, ctx as DxContext) {
     def title as list of string init [];
     def content as Node init dxContent($src, $node, $ctx.closes);
     if ($content.innerEnd > $content.openEnd) {
-        def body as xml.Value init decodeLeaf($src, $content, $ctx.namespaces);
+        def body as xml.Value init decodeLeaf($src, $content, dxNamesAt($ctx, $content.start));
         def begun as bool init false;
         for (def p in dxDescendants($body, "p", 0)) {
             def instr as list of string init [];
@@ -1521,8 +1780,15 @@ func dxContents(src as bytes, node as Node, ctx as DxContext) {
             }
             if (not $begun) {
                 def words as list of string init [];
-                for (def t in dxDescendants($p, "t", 0)) {
-                    $words[] = xml.text($t);
+                for (def r in dxDescendants($p, "r", 0)) {
+                    if (dxHidden($r, $ctx, false)) {
+                        continue;
+                    }
+                    for (def t in xml.children($r)) {
+                        if (xml.localName($t) == "t") {
+                            $words[] = xml.text($t);
+                        }
+                    }
                 }
                 def line as string init strings.trim(strings.join($words, ""));
                 if ($line != "") {
@@ -1588,7 +1854,8 @@ func dxContent(src as bytes, node as Node, closes as map of int to int) {
 
 /**
  * Read one paragraph: its role, list and alignment, and its runs. A page
- * break inside it splits it.
+ * break inside it splits it. Hidden runs (`w:vanish`) are left out, and so is
+ * a paragraph whose mark is hidden when nothing else is in it.
  *
  * The inlines are gathered in a local list, and the text of runs that merge
  * into one inline in a list of pieces joined once, so a paragraph of many runs
@@ -1604,7 +1871,7 @@ func dxContent(src as bytes, node as Node, closes as map of int to int) {
  *   document cap
  */
 func dxParagraph(acc as DxBlocksOut, src as bytes, node as Node, ctx as DxContext) {
-    def p as xml.Value init decodeLeaf($src, $node, $ctx.namespaces);
+    def p as xml.Value init decodeLeaf($src, $node, dxNamesAt($ctx, $node.start));
     def proto as Block init blockOf("paragraph");
     def breakBefore as bool init false;
     def styleId as string init $ctx.defaultPara;
@@ -1632,8 +1899,10 @@ func dxParagraph(acc as DxBlocksOut, src as bytes, node as Node, ctx as DxContex
             }
         }
     }
+    def styleHidden as bool init false;
     if (maps.has($ctx.paraStyles, $styleId)) {
         def ps as DxParaStyle init $ctx.paraStyles[$styleId];
+        $styleHidden = $ps.vanish == 1;
         $proto.style = $ps.style;
         $proto.level = $ps.level;
         # A heading's own numbering (outline numbering) is not a list.
@@ -1655,8 +1924,9 @@ func dxParagraph(acc as DxBlocksOut, src as bytes, node as Node, ctx as DxContex
         $proto.listLevel = math.min(math.max($ilvl, 0), 8);
     }
     def runs as list of DxRun init dxCollect([], $p, "", "", $ctx, 0);
-    if ($breakBefore) {
-        $acc = dxAddBlock($acc, pageBreak());
+    def markHidden as bool init $styleHidden;
+    if ($ctx.hides and len($ppr) > 0) {
+        $markHidden = dxHidden($ppr[0], $ctx, $styleHidden);
     }
     # the inlines of the paragraph (or of its part up to a page break) so far
     def cur as list of Inline init [];
@@ -1667,6 +1937,7 @@ func dxParagraph(acc as DxBlocksOut, src as bytes, node as Node, ctx as DxContex
     def split as bool init false;
     for (def run in $runs) {
         def rs as RunStyle init dxRunStyle($run.el, $ctx);
+        def hidden as bool init $ctx.hides and dxHidden($run.el, $ctx, $styleHidden);
         for (def c in xml.children($run.el)) {
             def ln as string init xml.localName($c);
             if ($ln == "rPr") {
@@ -1685,6 +1956,12 @@ func dxParagraph(acc as DxBlocksOut, src as bytes, node as Node, ctx as DxContex
                 }
                 continue;
             }
+            if ($hidden) {
+                if ($ln == "footnoteReference" or $ln == "endnoteReference") {
+                    $acc.tally.hidden = true;
+                }
+                continue;
+            }
             def link as string init $run.link;
             if ($top >= 0) {
                 if ($acc.fields[$top].pending) {
@@ -1698,6 +1975,11 @@ func dxParagraph(acc as DxBlocksOut, src as bytes, node as Node, ctx as DxContex
             if ($ln == "br" and dxAttr($c, "type") == "page") {
                 $cur = dxJoinText($cur, $pend);
                 $pend = [];
+                $acc = dxCountInlines($acc, len($cur));
+                if ($breakBefore) {
+                    $acc = dxAddBlock($acc, pageBreak());
+                    $breakBefore = false;
+                }
                 if ($proto.style == "rule") {
                     $cur = [];
                 } elseif ($proto.style == "code") {
@@ -1796,16 +2078,21 @@ func dxParagraph(acc as DxBlocksOut, src as bytes, node as Node, ctx as DxContex
     }
     $acc = dxCountChars($acc, $chars);
     $cur = dxJoinText($cur, $pend);
+    $acc = dxCountInlines($acc, len($cur));
     if ($proto.style == "rule") {
         $cur = [];
     } elseif ($proto.style == "code") {
         $cur = dxFoldCode($cur);
     }
-    if (not $split or len($cur) > 0) {
-        $acc = dxCountBlock($acc);
-        $acc.doc.blocks[] = $proto;
-        $acc.doc.blocks[len($acc.doc.blocks) - 1].inlines = $cur;
+    if (len($cur) == 0 and ($split or $markHidden)) {
+        return $acc;
     }
+    if ($breakBefore) {
+        $acc = dxAddBlock($acc, pageBreak());
+    }
+    $acc = dxCountBlock($acc);
+    $acc.doc.blocks[] = $proto;
+    $acc.doc.blocks[len($acc.doc.blocks) - 1].inlines = $cur;
     return $acc;
 }
 
@@ -1904,6 +2191,8 @@ func dxFieldChar(acc as DxBlocksOut, kind as string) {
  */
 func dxFoldCode(inlines as list of Inline) {
     def out as list of Inline init [];
+    # The text of the last inline of `out`, joined once.
+    def pend as list of string init [];
     for (def x in $inlines) {
         def y as Inline init $x;
         if ($x.kind == "break" or $x.kind == "tab") {
@@ -1918,12 +2207,14 @@ func dxFoldCode(inlines as list of Inline) {
         if ($y.kind == "text" and $last >= 0 and $out[$last].kind == "text" and $out[$last].style ==
             $y.style and
             $out[$last].link == $y.link and $out[$last].change == $y.change) {
-            $out[$last].text = $out[$last].text + $y.text;
+            $pend[] = $y.text;
         } else {
+            $out = dxJoinText($out, $pend);
+            $pend = [$y.text];
             $out[] = $y;
         }
     }
-    return $out;
+    return dxJoinText($out, $pend);
 }
 
 /**
@@ -2299,7 +2590,7 @@ func dxTable(acc as DxBlocksOut, src as bytes, node as Node, ctx as DxContext, d
         def header as bool init false;
         def trPr as Node init dxFirst($src, $tr, "trPr", $ctx.closes);
         if (isNode($trPr)) {
-            def pr as xml.Value init decodeLeaf($src, $trPr, $ctx.namespaces);
+            def pr as xml.Value init decodeLeaf($src, $trPr, dxNamesAt($ctx, $trPr.start));
             for (def h in dxChild($pr, "tblHeader")) {
                 $header = dxOn($h);
             }
@@ -2327,7 +2618,7 @@ func dxTable(acc as DxBlocksOut, src as bytes, node as Node, ctx as DxContext, d
             def merge as string init "";
             def tcPr as Node init dxFirst($src, $tc, "tcPr", $ctx.closes);
             if (isNode($tcPr)) {
-                def pr as xml.Value init decodeLeaf($src, $tcPr, $ctx.namespaces);
+                def pr as xml.Value init decodeLeaf($src, $tcPr, dxNamesAt($ctx, $tcPr.start));
                 $span = dxGridCount(dxChildVal($pr, "gridSpan"), "a column span (w:gridSpan)", 1);
                 for (def vm in dxChild($pr, "vMerge")) {
                     $merge = dxAttr($vm, "val");
@@ -2362,7 +2653,7 @@ func dxTable(acc as DxBlocksOut, src as bytes, node as Node, ctx as DxContext, d
                 $tc.openEnd,
                 $tc.innerEnd,
                 $ctx,
-                $depth + 1);
+                $depth);
             dxFieldsClosed($got);
             $acc.tally = $got.tally;
             def c as Cell init cell($got.doc.blocks);
@@ -2861,13 +3152,13 @@ func dxSectionPart(sect as xml.Value, local as string, rels as DxRels) {
 
 /**
  * A date as the model holds it: an ISO 8601 date unchanged, anything else
- * (a date in a local format) as `""`, since it is only metadata.
+ * (a date in a local format, one that does not exist) as `""`, since it is only metadata.
  *
  * @param v {string} the date as written
  * @return {string} the date, or `""`
  */
 func dxDate(v as string) {
-    if (regex.matches(ISO_DATE, $v)) {
+    if (normalDate($v) != "") {
         return $v;
     }
     return "";
@@ -3012,7 +3303,7 @@ func dxResolve(d as Document, nums as map of string to ListDef, parts as map of 
                 $next[$part] = 2;
             }
             def name as string init dxMediaName($part, $used, $from);
-            $used[$name] = true;
+            $used[strings.lower($name)] = true;
             $media[] = Media{
                 name: $name,
                 contentType: $types[$info[0]],
@@ -3064,14 +3355,14 @@ func dxPictureInfo(data as bytes, name as string) {
  * A unique media name from a part's file name, percent-decoded.
  *
  * @param part {string} the media part's path
- * @param used {map of string to bool} the names already taken
+ * @param used {map of string to bool} the names already taken, in lower case
  * @param from {int} the number to try first when the name is taken
  * @return {string} the name
  */
 func dxMediaName(part as string, used as map of string to bool, from as int) {
     def slash as int init strings.lastIndexOf($part, "/");
     def base as string init plainPartName($part[$slash + 1..]);
-    if (not maps.has($used, $base)) {
+    if (not maps.has($used, strings.lower($base))) {
         return $base;
     }
     def dot as int init strings.lastIndexOf($base, ".");
@@ -3082,7 +3373,7 @@ func dxMediaName(part as string, used as map of string to bool, from as int) {
         $ext = $base[$dot..];
     }
     def n as int init $from;
-    while (maps.has($used, $stem + "-" + convert.toString($n) + $ext)) {
+    while (maps.has($used, strings.lower($stem + "-" + convert.toString($n) + $ext))) {
         $n = $n + 1;
     }
     return $stem + "-" + convert.toString($n) + $ext;

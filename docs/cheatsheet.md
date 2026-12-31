@@ -22,6 +22,8 @@ A struct is changed in place through its fields: `$d.blocks[] = ...`.
 | `MAX_SPAN` | 1000 | Columns or rows one table cell may span |
 | `MAX_CELLS` | 200000 | Table cells one document may hold, all tables together, a spanned cell counted as the slots it covers; a reader counts repeated and spanned rows before building them |
 | `MAX_INLINES` | 100000 | Inlines one paragraph may hold |
+| `MAX_DOC_INLINES` | 300000 | Inlines one document may hold, repeated cells and a note at each reference counted every time |
+| `MAX_TAGS` | 2000000 | Tags the parts of one template may hold, before and after its rows are repeated |
 | `MAX_TEXT` | 67108864 | Characters of text one document may hold, counted as a reader expands it (repeated spaces, tabs, field instructions included) |
 
 Every reader also caps an XML part at 400 levels of nesting and about 2
@@ -75,17 +77,6 @@ million nodes (core `xml`), and `readRtf` at 4 Mi tokens and 256 MiB of input.
 | `fillDocx(b, values, opts?)` | `bytes` | Fill the `{{name}}` placeholders of a DOCX; `FillOptions` for repeated table rows |
 | `fillOdt(b, values, opts?)` | `bytes` | Fill the placeholders of an ODT, the same way |
 | `placeholders(b)` | `list of string` | The placeholder names a DOCX or ODT holds, in order of first use |
-
-## Deprecated
-
-Removed in 0.4.0:
-
-| Function | Use |
-| --- | --- |
-| `fromDoctreeWith(tree, images)` | `fromDoctree` with `TreeOptions{images: ...}` |
-| `fromMarkdownWith(md, images)` | `fromMarkdown` with `TreeOptions{images: ...}` |
-| `fillDocxWith(b, values, rows)` | `fillDocx` with `FillOptions{rows: ...}` |
-| `fillOdtWith(b, values, rows)` | `fillOdt` with `FillOptions{rows: ...}` |
 
 ## Building a document
 

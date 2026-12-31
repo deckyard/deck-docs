@@ -34,6 +34,29 @@ docs.save($d, "README.docx");
 | `link`, `image`, `line_break` | link target, picture, line break |
 | `html_inline`, `span`, `abbr`, `cite` | their text |
 
+### Values and limits
+
+| doctree | document |
+| --- | --- |
+| a heading level outside 1 to 6 | the nearest of them |
+| a list nested deeper than nine levels | its items at `listLevel` 8 |
+| a list `start` of 0 (Markdown's `0.`) | 1, the lowest a `ListDef` holds |
+| a list `start` below 0 or past 2147483647, a `colspan` or `rowspan` below 1, `headerRows` past the rows, a `toc` `depth` outside 1 to 6, any that is not a number | `"docs"` |
+| a span past `MAX_SPAN` | `"limit"` |
+| a `footnote_ref` inside a footnote | its number as text (`[2]`): a note holds no note |
+
+### Left out
+
+| Direction | Dropped |
+| --- | --- |
+| `fromDoctree` | a code block's language, the title of a link or image, a `left` cell alignment, an admonition's kind (its title when it has none), what a citation refers to, ids and classes |
+| `toDoctree` | deleted tracked text, comments; underline, colour, size and font of a run; a paragraph's alignment (a table cell's `center` and `right` are kept) |
+
+A link's target is taken as it stands, whatever its scheme (`javascript:`,
+`file:`), and the DOCX, ODT and RTF writers write it as a hyperlink; `toHtml`
+replaces an unsafe one with `#`. Filter the targets of an untrusted source
+with the bundled `html.safeUrl` before converting it.
+
 Pictures need their data: `fromDoctree` and `fromMarkdown` take it in
 `TreeOptions.images`, by the URL the tree writes. An image whose URL the map lacks is an error, not
 a silent omission.
@@ -55,9 +78,6 @@ a silent omission.
 | notes | `footnote` nodes at the end, `footnote_ref` where they are referred to, with ids `fnref-1`, then `fnref-1-2` for the next reference to the same note |
 | `"toc"` | `toc` with its `depth` and title |
 | pictures | `image` with the media name as URL; `toHtml` embeds them as `data:` URIs, `toPdf` loads them |
-
-Deleted tracked text, comments and underline (which doctree has no kind for)
-are left out.
 
 ```jennifer
 import "@deckyard/docs/" as docs;

@@ -48,6 +48,8 @@ def const ODT_MARK as string init "\u0001";
  * @field types {map of string to string} picture name to its media type
  * @field lists {int} how many list definitions there are
  * @field notes {list of Note} the footnotes, written where they are referred to
+ * @field contents {map of int to list of ContentsEntry} what a table of contents
+ *   of each depth lists
  */
 def struct OdtContext {
     textStyles as map of string to string,
@@ -55,7 +57,8 @@ def struct OdtContext {
     media as map of string to list of int,
     types as map of string to string,
     lists as int,
-    notes as list of Note
+    notes as list of Note,
+    contents as map of int to list of ContentsEntry
 };
 
 /**
@@ -96,7 +99,8 @@ export func writeOdt(d as Document) as bytes {
         media: $sizes,
         types: $types,
         lists: len($d.lists),
-        notes: $d.notes
+        notes: $d.notes,
+        contents: contentsEntries($d)
     };
     def auto as string init odtAutomaticStyles($d, $found[0], $found[1]);
     def fonts as string init odtFontFaces($found[2], odtCodeFont($d.fonts));
@@ -283,7 +287,7 @@ func odtTextProps(s as RunStyle, code as string) {
         $font = $code;
     }
     if ($font != "") {
-        $p[] = " style:font-name=\"" + xmlEscape($font) + "\"";
+        $p[] = " style:font-name=\"" + xmlAttribute($font) + "\"";
     }
     if ($s.size != 0) {
         def pt as string init convert.toString($s.size // 2);
@@ -544,8 +548,8 @@ func odtFontFaces(fonts as list of string, code as string) {
         if ($f == $code) {
             $pitch = " style:font-family-generic=\"modern\" style:font-pitch=\"fixed\"";
         }
-        $p[] = "<style:font-face style:name=\"" + xmlEscape($f) + "\" svg:font-family=\"" +
-            xmlEscape($family) +
+        $p[] = "<style:font-face style:name=\"" + xmlAttribute($f) + "\" svg:font-family=\"" +
+            xmlAttribute($family) +
             "\"" + $pitch + "/>";
     }
     $p[] = "</office:font-face-decls>";
@@ -573,7 +577,7 @@ func odtManifest(media as list of Media) {
         "<manifest:file-entry manifest:full-path=\"meta.xml\" manifest:media-type=\"text/xml\"/>"
     ];
     for (def m in $media) {
-        $p[] = "<manifest:file-entry manifest:full-path=\"Pictures/" + xmlEscape($m.name) +
+        $p[] = "<manifest:file-entry manifest:full-path=\"Pictures/" + xmlAttribute($m.name) +
             "\" manifest:media-type=\"" + $m.contentType + "\"/>";
     }
     $p[] = "</manifest:manifest>";
@@ -600,8 +604,8 @@ func odtMeta(m as Meta) {
         ["dc:description", $m.description],
         ["meta:initial-creator", $m.author],
         ["dc:creator", $m.author],
-        ["meta:creation-date", $m.created],
-        ["dc:date", $m.modified],
+        ["meta:creation-date", normalDate($m.created)],
+        ["dc:date", normalDate($m.modified)],
         ["dc:language", $m.language]
     ];
     for (def f in $fields) {
@@ -686,7 +690,7 @@ func odtFontName(font as string) {
     if ($font == "") {
         return "";
     }
-    return " style:font-name=\"" + xmlEscape($font) + "\"";
+    return " style:font-name=\"" + xmlAttribute($font) + "\"";
 }
 
 /**
@@ -954,7 +958,7 @@ func odtBlocks(
         } elseif ($kind == "table") {
             $p[] = odtTable($blocks[$i], $ctx, $inNote, $depth);
         } elseif ($kind == "toc") {
-            $p[] = odtContents($blocks[$i], contentsEntries($blocks, $blocks[$i].level));
+            $p[] = odtContents($blocks[$i], $ctx.contents[$blocks[$i].level]);
         } else {
             $p[] = "<text:p text:style-name=\"PB\"/>";
         }
@@ -971,10 +975,10 @@ func odtBlocks(
  * until the word processor updates the index).
  *
  * @param b {Block} the `"toc"` block
- * @param entries {list of Block} the headings it lists
+ * @param entries {list of ContentsEntry} the headings it lists
  * @return {string} the XML
  */
-func odtContents(b as Block, entries as list of Block) {
+func odtContents(b as Block, entries as list of ContentsEntry) {
     def title as string init xmlEscape(inlinesText($b.inlines));
     def p as list of string init [
         "<text:table-of-content text:name=\"" + ODT_MARK + "C" + ODT_MARK +
@@ -998,7 +1002,7 @@ func odtContents(b as Block, entries as list of Block) {
     }
     for (def e in $entries) {
         $p[] = "<text:p text:style-name=\"Contents_20_" + convert.toString($e.level) + "\">" +
-            xmlEscape(inlinesText($e.inlines)) + "</text:p>";
+            xmlEscape($e.text) + "</text:p>";
     }
     $p[] = "</text:index-body></text:table-of-content>";
     return strings.join($p, "");
@@ -1069,13 +1073,17 @@ func odtInlines(inlines as list of Inline, ctx as OdtContext, inNote as bool, de
     def p as list of string init [];
     def i as int init 0;
     while ($i < len($inlines)) {
+        if ($inlines[$i].change == "delete") {
+            $i = $i + 1;
+            continue;
+        }
         def target as string init $inlines[$i].link;
         if ($target == "") {
             $p[] = odtInline($inlines[$i], $ctx, $inNote, $depth);
             $i = $i + 1;
             continue;
         }
-        def href as string init xmlEscape($target);
+        def href as string init xmlAttribute($target);
         if ($inlines[$i].kind == "image") {
             $p[] = "<draw:a xlink:type=\"simple\" xlink:href=\"" + $href + "\">" +
                 odtInline($inlines[$i], $ctx, $inNote, $depth) + "</draw:a>";
@@ -1266,7 +1274,7 @@ func odtFrame(x as Inline, ctx as OdtContext) {
         "\" text:anchor-type=\"as-char\" svg:width=\"" + odtCm(odtPxUm($size[0])) +
         "\" svg:height=\"" +
         odtCm(odtPxUm($size[1])) + "\" draw:z-index=\"0\"><draw:image xlink:href=\"Pictures/" +
-        xmlEscape(partSegment($x.media, true)) +
+        xmlAttribute(partSegment($x.media, true)) +
         "\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\" draw:mime-type=\"" +
         $ctx.types[$x.media] + "\"/>" + $desc + "</draw:frame>";
 }

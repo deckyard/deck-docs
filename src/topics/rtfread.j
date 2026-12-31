@@ -50,6 +50,9 @@ def const RTF_SHIFT as int init 268435456;
  */
 def const RTF_MAX_TOKENS as int init 4194304;
 
+/** The most cells one row definition may hold (Word stops at 63). */
+def const RTF_MAX_DEFS as int init 16384;
+
 /** How many token values the reader reads from the packed buffer at a time. */
 def const RTF_WINDOW as int init 4096;
 
@@ -445,7 +448,7 @@ def struct RtfCellDef {
  * A finished row before its spans are resolved.
  *
  * @field cells {list of Cell} its cells, one per RTF cell
- * @field defs {list of RtfCellDef} its row definition
+ * @field defs {list of RtfCellDef} its row definition, no longer than `cells`
  * @field header {bool} whether it repeats as a header (`\trhdr`)
  */
 def struct RtfRow {
@@ -479,7 +482,9 @@ def struct RtfTable {
  * @field plink {string} their link
  * @field pchange {string} their tracked change
  * @field pageOnly {bool} the current paragraph holds only a page break
- * @field tables {list of RtfTable} the open tables, outermost first
+ * @field tables {list of RtfTable} the open tables, outermost first; entries
+ *   from `level` on are empty
+ * @field level {int} how many tables are open
  * @field defs {list of list of RtfCellDef} the row definition being read, per depth
  * @field headers {list of bool} whether that row is a header row, per depth
  * @field defLevel {int} the depth `\cellx` adds to
@@ -488,6 +493,7 @@ def struct RtfTable {
  * @field placed {int} the blocks placed in every flow so far, kept on the body flow
  * @field cells {int} the table cells ended in every flow so far, kept on the body flow
  * @field chars {int} the characters of text read in every flow so far, kept on the body flow
+ * @field runs {int} the inlines read in every flow so far, kept on the body flow
  */
 def struct RtfFlow {
     blocks as list of Block,
@@ -498,6 +504,7 @@ def struct RtfFlow {
     pchange as string,
     pageOnly as bool,
     tables as list of RtfTable,
+    level as int,
     defs as list of list of RtfCellDef,
     headers as list of bool,
     defLevel as int,
@@ -505,7 +512,8 @@ def struct RtfFlow {
     cellV as int,
     placed as int,
     cells as int,
-    chars as int
+    chars as int,
+    runs as int
 };
 
 /**
@@ -550,7 +558,8 @@ def struct RtfPict {
  *   byte in an unsupported code page, a malformed picture, a `\uN` outside
  *   -32768..65535, an unpaired surrogate, a negative `\ucN`; kind "limit" for
  *   groups nested past `MAX_NESTING`, more than `RTF_MAX_TOKENS` tokens,
- *   `MAX_BLOCKS` blocks, `MAX_CELLS` cells, `MAX_INLINES` inlines in a
+ *   `MAX_BLOCKS` blocks, `MAX_CELLS` cells, `RTF_MAX_DEFS` cells in a row
+ *   definition, `MAX_DOC_INLINES` inlines, `MAX_INLINES` inlines in a
  *   paragraph, `MAX_TEXT` characters, or a span past `MAX_SPAN`
  * @example
  *   def d as docs.Document init docs.readRtf(fs.readBytes("letter.rtf"));
@@ -928,6 +937,7 @@ func rtfNewFlow() {
         pchange: "",
         pageOnly: false,
         tables: [],
+        level: 0,
         defs: [],
         headers: [],
         defLevel: 1,
@@ -935,7 +945,8 @@ func rtfNewFlow() {
         cellV: 0,
         placed: 0,
         cells: 0,
-        chars: 0
+        chars: 0,
+        runs: 0
     };
 }
 
@@ -1666,6 +1677,7 @@ func rtfFitPage(pg as Page) {
  * @param code {int} the word's dispatch code, 61 to 67
  * @param p {int} its parameter
  * @return {list of RtfFlow} the flows
+ * @throws {Error} kind "limit" past `RTF_MAX_DEFS` cells in the definition
  */
 func rtfRowWord(flows as list of RtfFlow, f as int, st as RtfState, code as int, p as int) {
     if ($code == 61) {
@@ -1690,6 +1702,9 @@ func rtfRowWord(flows as list of RtfFlow, f as int, st as RtfState, code as int,
         $flows[$f].headers[] = false;
     }
     if ($code == 62) {
+        if (len($flows[$f].defs[$lvl - 1]) >= RTF_MAX_DEFS) {
+            failLimit("a row definition of more than " + convert.toString(RTF_MAX_DEFS) + " cells");
+        }
         $flows[$f].defs[$lvl - 1][] = RtfCellDef{
             right: $p,
             hmerge: $flows[$f].cellH,
@@ -2432,7 +2447,7 @@ func rtfTimeOf(tk as RtfTokens, from as int, upto as int) {
  * @param hr {int} hour
  * @param mi {int} minute
  * @param sec {int} second
- * @return {string} `YYYY-MM-DDTHH:MM:SS`, `""` for a field out of range
+ * @return {string} `YYYY-MM-DDTHH:MM:SS`, `""` for a date that does not exist
  */
 func rtfIso(yr as int, mo as int, dy as int, hr as int, mi as int, sec as int) {
     if ($yr < 1 or $yr > 9999 or $mo < 1 or $mo > 12 or $dy < 1 or $dy > 31 or $hr < 0 or $hr >
@@ -2444,8 +2459,8 @@ func rtfIso(yr as int, mo as int, dy as int, hr as int, mi as int, sec as int) {
     while (len($y) < 4) {
         $y = "0" + $y;
     }
-    return $y + "-" + rtfPad2($mo) + "-" + rtfPad2($dy) + "T" + rtfPad2($hr) + ":" + rtfPad2($mi) +
-        ":" + rtfPad2($sec);
+    return normalDate($y + "-" + rtfPad2($mo) + "-" + rtfPad2($dy) + "T" + rtfPad2($hr) + ":" +
+        rtfPad2($mi) + ":" + rtfPad2($sec));
 }
 
 /**
@@ -2999,18 +3014,37 @@ func rtfAddText(
 }
 
 /**
+ * Count one more inline against `MAX_INLINES` in the current paragraph and
+ * `MAX_DOC_INLINES` over the whole document.
+ *
+ * @param flows {list of RtfFlow} the flows
+ * @param f {int} the current flow
+ * @return {list of RtfFlow} the flows
+ * @throws {Error} kind "limit" past either cap
+ */
+func rtfCountInline(flows as list of RtfFlow, f as int) {
+    if (len($flows[$f].inlines) >= MAX_INLINES) {
+        failLimit("a paragraph of more than " + convert.toString(MAX_INLINES) + " inlines");
+    }
+    if ($flows[0].runs >= MAX_DOC_INLINES) {
+        failLimit("more than " + convert.toString(MAX_DOC_INLINES) + " inlines");
+    }
+    $flows[0].runs = $flows[0].runs + 1;
+    return $flows;
+}
+
+/**
  * Add an inline to the current paragraph.
  *
  * @param flows {list of RtfFlow} the flows
  * @param f {int} the current flow
  * @param x {Inline} the inline
  * @return {list of RtfFlow} the flows
- * @throws {Error} kind "limit" past `MAX_INLINES` inlines in the paragraph
+ * @throws {Error} kind "limit" past `MAX_INLINES` inlines in the paragraph or
+ *   `MAX_DOC_INLINES` in the document
  */
 func rtfAddInline(flows as list of RtfFlow, f as int, x as Inline) {
-    if (len($flows[$f].inlines) >= MAX_INLINES) {
-        failLimit("a paragraph of more than " + convert.toString(MAX_INLINES) + " inlines");
-    }
+    $flows = rtfCountInline($flows, $f);
     $flows[$f].inlines[] = $x;
     $flows[$f].pageOnly = false;
     return $flows;
@@ -3022,15 +3056,14 @@ func rtfAddInline(flows as list of RtfFlow, f as int, x as Inline) {
  * @param flows {list of RtfFlow} the flows
  * @param f {int} the flow
  * @return {list of RtfFlow} the flows
- * @throws {Error} kind "limit" past `MAX_INLINES` inlines in the paragraph
+ * @throws {Error} kind "limit" past `MAX_INLINES` inlines in the paragraph or
+ *   `MAX_DOC_INLINES` in the document
  */
 func rtfFlush(flows as list of RtfFlow, f as int) {
     if (len($flows[$f].pieces) == 0) {
         return $flows;
     }
-    if (len($flows[$f].inlines) >= MAX_INLINES) {
-        failLimit("a paragraph of more than " + convert.toString(MAX_INLINES) + " inlines");
-    }
+    $flows = rtfCountInline($flows, $f);
     def x as Inline init text(strings.join($flows[$f].pieces, ""));
     $x.style = $flows[$f].pstyle;
     $x.link = $flows[$f].plink;
@@ -3120,13 +3153,30 @@ func rtfParaBlock(inlines as list of Inline, st as RtfState, ctx as RtfInfo) {
  */
 func rtfReach(flows as list of RtfFlow, f as int, level as int) {
     checkDepth($level, "a table");
-    while (len($flows[$f].tables) > $level) {
+    $flows = rtfLevelTo($flows, $f, $level);
+    $flows = rtfCountPlaced($flows);
+    return $flows;
+}
+
+/**
+ * Close tables deeper than a depth and open tables down to it.
+ *
+ * @param flows {list of RtfFlow} the flows
+ * @param f {int} the current flow
+ * @param level {int} the table depth, 0 outside tables
+ * @return {list of RtfFlow} the flows
+ * @throws {Error} kind "limit" past `MAX_BLOCKS` blocks
+ */
+func rtfLevelTo(flows as list of RtfFlow, f as int, level as int) {
+    while ($flows[$f].level > $level) {
         $flows = rtfCloseTable($flows, $f);
     }
-    while (len($flows[$f].tables) < $level) {
-        $flows[$f].tables[] = RtfTable{rows: [], cells: [], blocks: [], open: false};
+    while ($flows[$f].level < $level) {
+        if ($flows[$f].level == len($flows[$f].tables)) {
+            $flows[$f].tables[] = RtfTable{rows: [], cells: [], blocks: [], open: false};
+        }
+        $flows[$f].level = $flows[$f].level + 1;
     }
-    $flows = rtfCountPlaced($flows);
     return $flows;
 }
 
@@ -3181,12 +3231,7 @@ func rtfEndCell(flows as list of RtfFlow, f as int, level as int) {
         failLimit("more than " + convert.toString(MAX_CELLS) + " table cells");
     }
     $flows[0].cells = $flows[0].cells + 1;
-    while (len($flows[$f].tables) > $level) {
-        $flows = rtfCloseTable($flows, $f);
-    }
-    while (len($flows[$f].tables) < $level) {
-        $flows[$f].tables[] = RtfTable{rows: [], cells: [], blocks: [], open: false};
-    }
+    $flows = rtfLevelTo($flows, $f, $level);
     def t as int init $level - 1;
     if (len($flows[$f].tables[$t].blocks) == 0) {
         $flows = rtfCountPlaced($flows);
@@ -3211,10 +3256,10 @@ func rtfEndCell(flows as list of RtfFlow, f as int, level as int) {
  * @return {list of RtfFlow} the flows
  */
 func rtfEndRow(flows as list of RtfFlow, f as int, level as int) {
-    while (len($flows[$f].tables) > $level) {
+    while ($flows[$f].level > $level) {
         $flows = rtfCloseTable($flows, $f);
     }
-    if (len($flows[$f].tables) < $level) {
+    if ($flows[$f].level < $level) {
         return $flows;
     }
     def t as int init $level - 1;
@@ -3227,7 +3272,9 @@ func rtfEndRow(flows as list of RtfFlow, f as int, level as int) {
     def defs as list of RtfCellDef init [];
     def header as bool init false;
     if ($t < len($flows[$f].defs)) {
-        $defs = $flows[$f].defs[$t];
+        # The part the row's cells use: a definition can be far longer.
+        def used as int init math.min(len($flows[$f].defs[$t]), len($flows[$f].tables[$t].cells));
+        $defs = $flows[$f].defs[$t][..$used];
         $header = $flows[$f].headers[$t];
     }
     $flows[$f].tables[$t].rows[] = RtfRow{
@@ -3241,7 +3288,8 @@ func rtfEndRow(flows as list of RtfFlow, f as int, level as int) {
 
 /**
  * Close the innermost open table: end its open cell and row, resolve its
- * spans, and place it in its parent cell or the flow.
+ * spans, and place it in its parent cell or the flow. Its slot in `tables` is
+ * emptied for the next table: a shorter list would copy the tables around it.
  *
  * @param flows {list of RtfFlow} the flows
  * @param f {int} the current flow
@@ -3249,7 +3297,7 @@ func rtfEndRow(flows as list of RtfFlow, f as int, level as int) {
  * @throws {Error} kind "limit" for a span past `MAX_SPAN`, or past `MAX_BLOCKS` blocks
  */
 func rtfCloseTable(flows as list of RtfFlow, f as int) {
-    def t as int init len($flows[$f].tables) - 1;
+    def t as int init $flows[$f].level - 1;
     if ($flows[$f].tables[$t].open) {
         $flows = rtfEndCell($flows, $f, $t + 1);
     }
@@ -3257,11 +3305,13 @@ func rtfCloseTable(flows as list of RtfFlow, f as int) {
         $flows = rtfEndRow($flows, $f, $t + 1);
     }
     if (len($flows[$f].tables[$t].rows) == 0) {
-        $flows[$f].tables = $flows[$f].tables[..$t];
+        $flows[$f].tables[$t].blocks = [];
+        $flows[$f].level = $t;
         return $flows;
     }
     def blk as Block init rtfTableBlock($flows[$f].tables[$t].rows);
-    $flows[$f].tables = $flows[$f].tables[..$t];
+    $flows[$f].tables[$t] = RtfTable{rows: [], cells: [], blocks: [], open: false};
+    $flows[$f].level = $t;
     $flows = rtfCountPlaced($flows);
     if ($t == 0) {
         $flows[$f].blocks[] = $blk;
@@ -3412,7 +3462,7 @@ func rtfEdgeCount(edges as list of int, x as int) {
  */
 func rtfFinishFlow(flows as list of RtfFlow, f as int, st as RtfState, ctx as RtfInfo) {
     $flows = rtfEndPara($flows, $f, $st, $ctx, rtfLevel($st), false);
-    while (len($flows[$f].tables) > 0) {
+    while ($flows[$f].level > 0) {
         $flows = rtfCloseTable($flows, $f);
     }
     return $flows;

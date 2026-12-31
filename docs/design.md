@@ -44,6 +44,9 @@ Out of scope:
 - **Numbering in one pass.** The ODT writer marks tables, frames and notes
   while writing and numbers the marks in one pass over the finished part,
   instead of threading a counter through the writer.
+- **Hidden and deleted text stays out.** The readers drop text the author hid,
+  with the notes and pictures only it refers to, and no writer writes text a
+  tracked change deleted, so a conversion does not reveal it.
 - **Strict reading.** Malformed input is an error: an unknown XML entity, a
   broken container, a reference to a part that does not exist.
 - **The ZIP container is core `archive`.** ODT needs `mimetype` stored first;
@@ -73,7 +76,11 @@ characters. The deck reads no server, so there is no error struct.
   the whole document rather than per table or per flow: blocks
   (`MAX_BLOCKS`), table cells with their repeats and spans multiplied
   (`MAX_CELLS`), a span (`MAX_SPAN`), inlines per paragraph (`MAX_INLINES`)
-  and expanded text (`MAX_TEXT`). A small file that unfolds into a huge
+  and in all (`MAX_DOC_INLINES`), and expanded text (`MAX_TEXT`). Copies,
+  repeats and references are charged to the same budget each time: a repeated
+  row, a note per reference, a picture per inline, a table of contents' entries.
+  Templates count the tags and characters of the repeated rows before copying
+  one (`MAX_TAGS`). A small file that unfolds into a huge
   document is refused with `"limit"` before it is built, so no input can run
   the interpreter out of memory.
 - Nesting (tables in tables, lists, fields, RTF groups) is bounded by
@@ -89,7 +96,7 @@ characters. The deck reads no server, so there is no error struct.
   so they refuse the same documents, and the readers call it on what they
   return, so a document read in one format can be written in every other.
   Where real files legitimately differ (Word's negative top and bottom
-  margins, a date that is not ISO 8601, a note reference inside a note), the
+  margins, a date that is not ISO 8601 or does not exist, a note reference inside a note), the
   readers normalise instead of refusing.
 
 ## Testing and validation

@@ -154,18 +154,6 @@ func testFromDoctreeContents() {
     testing.assertEqual($all.blocks[0].level, 6);
 }
 
-func testTheDeprecatedPictureCallsStillWork() {
-    def png as map of string to bytes init {"u": encoding.fromText("base64", PNG_DOT)};
-    def tree as doctree.Node init markdown.parse("![t](u)\n");
-    def opts as TreeOptions init TreeOptions{images: $png};
-    testing.assertEqual(
-        fromDoctreeWith($tree, $png), # lint-disable: L301
-        fromDoctree($tree, $opts));
-    testing.assertEqual(
-        fromMarkdownWith("![t](u)\n", $png), # lint-disable: L301
-        fromDoctree($tree, $opts));
-}
-
 func testAFiguresLegendKeepsItsLists() {
     def para as doctree.Node init doctree.Node{
         kind: "paragraph",
@@ -230,4 +218,101 @@ func testAnItemWithoutAnOpeningParagraphKeepsItsBullet() {
         children: [doctree.Node{kind: "list", children: [$item]}]
     };
     testing.assertEqual(inlinesText(fromDoctree($tree).blocks[0].inlines), "\u2611 ");
+}
+
+/**
+ * A document node around one table cell or block.
+ *
+ * @param kind {string} `"cell"`, `"table"`, `"list"` or `"toc"`
+ * @param name {string} an attribute's name
+ * @param value {string} its value
+ * @return {Document} the converted document
+ */
+func withAttr(kind as string, name as string, value as string) {
+    def attrs as map of string to string init {$name: $value};
+    if ($kind == "toc") {
+        return fromDoctree(doctree.Node{
+            kind: "document",
+            children: [doctree.Node{kind: "toc", attrs: $attrs}]
+        });
+    }
+    if ($kind == "list") {
+        def item as doctree.Node init doctree.Node{
+            kind: "list_item",
+            children: [doctree.Node{kind: "text", text: "x"}]
+        };
+        return fromDoctree(doctree.Node{
+            kind: "document",
+            children: [doctree.Node{kind: "list", ordered: true, attrs: $attrs, children: [$item]}]
+        });
+    }
+    def c as doctree.Node init doctree.Node{kind: "cell"};
+    def t as doctree.Node init doctree.Node{kind: "table"};
+    if ($kind == "cell") {
+        $c.attrs = $attrs;
+    } else {
+        $t.attrs = $attrs;
+    }
+    $t.children = [doctree.Node{kind: "row", children: [$c]}];
+    return fromDoctree(doctree.Node{kind: "document", children: [$t]});
+}
+
+func testFromDoctreeRefusesAttributesOutOfRange() {
+    for (def bad in [
+        ["cell", "colspan", "0"],
+        ["cell", "colspan", "-2"],
+        ["cell", "rowspan", "0"],
+        ["cell", "colspan", "two"],
+        ["table", "headerRows", "-1"],
+        ["table", "headerRows", "2"],
+        ["list", "start", "-1"],
+        ["list", "start", "2147483648"],
+        ["toc", "depth", "0"],
+        ["toc", "depth", "7"]
+    ]) {
+        testing.assertThrowsArgs("withAttr", $bad, "docs");
+    }
+    testing.assertThrowsArgs("withAttr", ["cell", "colspan", "1001"], "limit");
+    testing.assertEqual(withAttr("cell", "colspan", "3").blocks[0].rows[0].cells[0].colspan, 3);
+    testing.assertEqual(withAttr("list", "start", "7").lists[0].start, 7);
+    # Markdown's `0.`: a list of the model starts at 1
+    testing.assertEqual(withAttr("list", "start", "0").lists[0].start, 1);
+}
+
+func testAReferenceInsideAFootnoteBecomesText() {
+    def d as Document init fromMarkdown("a[^x] b[^y]\n\n[^x]: see [^y]\n\n[^y]: end\n");
+    testing.assertEqual(len($d.notes), 2);
+    testing.assertEqual(inlinesText($d.notes[0].blocks[0].inlines), "see [2]");
+    testing.assertEqual(plainText(readDocx(writeDocx($d))), plainText($d));
+}
+
+/**
+ * How long a document of notes takes to convert each way.
+ *
+ * @param n {int} how many paragraphs, each with its own note
+ * @return {list of int} milliseconds for `toDoctree` and `fromDoctree`
+ */
+func notesTime(n as int) {
+    def d as Document init newDocument();
+    def notes as list of Note init [];
+    def blocks as list of Block init [];
+    for (def i in 0..$n) {
+        $notes[] = Note{blocks: [paragraph([text("note")])]};
+        $blocks[] = paragraph([text("para"), noteRef($i)]);
+    }
+    $d.notes = $notes;
+    $d.blocks = $blocks;
+    def t0 as int init time.unixMilliseconds(time.now());
+    def tree as doctree.Node init toDoctree($d);
+    def t1 as int init time.unixMilliseconds(time.now());
+    testing.assertEqual(len(fromDoctree($tree).notes), $n);
+    return [$t1 - $t0, time.unixMilliseconds(time.now()) - $t1];
+}
+
+func testNotesConvertInLinearTime() {
+    def small as list of int init notesTime(500);
+    def large as list of int init notesTime(4000);
+    # 8 times the notes; quadratic work takes far more than 16 times as long
+    testing.assertTrue($large[0] < 16 * math.max($small[0], 20));
+    testing.assertTrue($large[1] < 16 * math.max($small[1], 20));
 }

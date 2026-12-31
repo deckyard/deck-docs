@@ -136,13 +136,15 @@ def struct OdtReadContext {
  * @field props {map of string to string} the text properties in effect
  * @field style {RunStyle} the run formatting in effect
  * @field link {string} the link in effect
+ * @field hidden {bool} whether its text is hidden
  */
 def struct OdtOpen {
     limit as int,
     end as int,
     props as map of string to string,
     style as RunStyle,
-    link as string
+    link as string,
+    hidden as bool
 };
 
 /**
@@ -152,11 +154,15 @@ def struct OdtOpen {
  * @field blocks {int} blocks, against `MAX_BLOCKS`
  * @field cells {int} table cells, repeats multiplied, against `MAX_CELLS`
  * @field text {int} characters of text as expanded, against `MAX_TEXT`
+ * @field inlines {int} inlines, repeats multiplied, against `MAX_DOC_INLINES`
+ * @field hidden {bool} whether hidden text was left out
  */
 def struct OdtUse {
     blocks as int,
     cells as int,
-    text as int
+    text as int,
+    inlines as int,
+    hidden as bool
 };
 
 /**
@@ -164,6 +170,7 @@ def struct OdtUse {
  *
  * @field blocks {list of Block} the blocks so far
  * @field used {OdtUse} the use, these blocks included
+ * @field tables {int} how many tables the blocks are in
  * @field reach {int} in the table being read (the last block), the last row a
  *   span from above covers, -1 for none
  * @field spans {list of int} in that table, the row and cell index of each
@@ -172,6 +179,7 @@ def struct OdtUse {
 def struct OdtBlocksOut {
     blocks as list of Block,
     used as OdtUse,
+    tables as int,
     reach as int,
     spans as list of int
 };
@@ -181,10 +189,12 @@ def struct OdtBlocksOut {
  *
  * @field inlines {list of Inline} the inlines
  * @field used {OdtUse} the use, these inlines included
+ * @field hidden {bool} whether the paragraph is hidden as a whole
  */
 def struct OdtInlinesOut {
     inlines as list of Inline,
-    used as OdtUse
+    used as OdtUse,
+    hidden as bool
 };
 
 /**
@@ -324,7 +334,10 @@ func odtReadParts(parts as map of string to bytes) {
     def skipTo as int init -1;
     def regions as map of string to string init {};
     def deletes as map of string to string init {};
-    def used as OdtUse init OdtUse{blocks: 0, cells: 0, text: 0};
+    def used as OdtUse init OdtUse{blocks: 0, cells: 0, text: 0, inlines: 0, hidden: false};
+    if (len($tracked) > 1) {
+        fail("more than one text:tracked-changes in office:text");
+    }
     if (len($tracked) > 0) {
         $skipFrom = $tracked[0].start;
         $skipTo = $tracked[0].end;
@@ -411,7 +424,7 @@ func odtReadParts(parts as map of string to bytes) {
         0,
         0,
         0,
-        odtFresh($used));
+        odtFresh($used, 0));
     $d.blocks = $main.blocks;
     $used = $main.used;
     def noteList as list of Note init [];
@@ -430,7 +443,7 @@ func odtReadParts(parts as map of string to bytes) {
             1,
             0,
             0,
-            odtFresh($used));
+            odtFresh($used, 0));
         $used = $got.used;
         $noteList[] = Note{blocks: $got.blocks};
     }
@@ -494,7 +507,7 @@ func odtReadParts(parts as map of string to bytes) {
                     1,
                     0,
                     0,
-                    odtFresh($used));
+                    odtFresh($used, 0));
                 $used = $got.used;
                 if ($tag == "header") {
                     $d.header = $got.blocks;
@@ -506,6 +519,9 @@ func odtReadParts(parts as map of string to bytes) {
     }
     $d.lists = $defs;
     $d.fonts = $docFonts;
+    if ($used.hidden) {
+        $d = dropUnreferred($d);
+    }
     if (maps.has($parts, "meta.xml")) {
         $d.meta = odtReadMeta(encoding.encode("utf-8", partText($parts, "meta.xml", "ODT")));
     }
@@ -526,7 +542,9 @@ func odtCharge(used as OdtUse, blocks as int, cells as int, text as int) {
     def out as OdtUse init OdtUse{
         blocks: $used.blocks + $blocks,
         cells: $used.cells + $cells,
-        text: $used.text + $text
+        text: $used.text + $text,
+        inlines: $used.inlines,
+        hidden: $used.hidden
     };
     if ($out.blocks > MAX_BLOCKS) {
         failLimit("more than " + convert.toString(MAX_BLOCKS) + " blocks");
@@ -547,17 +565,22 @@ func odtCharge(used as OdtUse, blocks as int, cells as int, text as int) {
  * @param before {OdtUse} the use before it
  * @param copies {int} how many more copies are made
  * @return {OdtUse} the use with the copies added
- * @throws {Error} kind "limit" as `odtCharge`
+ * @throws {Error} kind "limit" as `odtCharge`, or past `MAX_DOC_INLINES`
  */
 func odtChargeCopies(used as OdtUse, before as OdtUse, copies as int) {
     if ($copies <= 0) {
         return $used;
     }
-    return odtCharge(
+    def out as OdtUse init odtCharge(
         $used,
         ($used.blocks - $before.blocks) * $copies,
         ($used.cells - $before.cells) * $copies,
         ($used.text - $before.text) * $copies);
+    $out.inlines = $used.inlines + ($used.inlines - $before.inlines) * $copies;
+    if ($out.inlines > MAX_DOC_INLINES) {
+        failLimit("more than " + convert.toString(MAX_DOC_INLINES) + " inlines");
+    }
+    return $out;
 }
 
 /**
@@ -761,7 +784,8 @@ func odtRawStyles(src as bytes, container as Node, into as map of string to OdtR
                     "font-size",
                     "font-name",
                     "font-family",
-                    "background-color"
+                    "background-color",
+                    "display"
                 ]) {
                     def v as string init nodeAttr($src, $p, $a);
                     if ($v != "") {
@@ -808,7 +832,8 @@ func odtRoleOf(name as string, display as string) {
 
 /**
  * Resolve every paragraph style: its role from the first ancestor that names
- * one, and the direct formatting of the styles below that ancestor.
+ * one, the direct formatting of the styles below that ancestor, and whether
+ * any of the chain hides the text.
  *
  * @param raws {map of string to OdtRawStyle} the declared styles
  * @return {map of string to OdtPara} the paragraph styles by name
@@ -826,6 +851,7 @@ func odtResolveParas(raws as map of string to OdtRawStyle) {
         def role as string init "";
         def level as int init 0;
         def cur as string init $name;
+        def named as bool init false;
         def steps as int init 0;
         while (maps.has($raws, "paragraph/" + $cur)) {
             $steps = $steps + 1;
@@ -833,11 +859,21 @@ func odtResolveParas(raws as map of string to OdtRawStyle) {
                 failLimit("paragraph style " + quoted($name) + " inherits more than " +
                     convert.toString(MAX_NESTING) + " deep, or in a cycle");
             }
-            def r as list of string init odtRoleOf($cur, $raws["paragraph/" + $cur].display);
-            if ($r[0] != "?") {
-                $role = $r[0];
-                $level = convert.toInt($r[1]);
-                break;
+            if (maps.has($raws["paragraph/" + $cur].text, "display") and
+                not maps.has($props, "display")) {
+                $props["display"] = $raws["paragraph/" + $cur].text["display"];
+            }
+            if (not $named) {
+                def r as list of string init odtRoleOf($cur, $raws["paragraph/" + $cur].display);
+                if ($r[0] != "?") {
+                    $role = $r[0];
+                    $level = convert.toInt($r[1]);
+                    $named = true;
+                }
+            }
+            if ($named) {
+                $cur = $raws["paragraph/" + $cur].parent;
+                continue;
             }
             for (def k in $raws["paragraph/" + $cur].text) {
                 if (not maps.has($props, $k)) {
@@ -934,6 +970,16 @@ func odtTextRuns(ctx as OdtReadContext) {
         $out[$name] = odtRunOf($ctx.texts[$name], $ctx);
     }
     return $out;
+}
+
+/**
+ * Whether text properties hide the text (`text:display="none"`).
+ *
+ * @param props {map of string to string} the properties, by local name
+ * @return {bool} whether it is hidden
+ */
+func odtNotShown(props as map of string to string) {
+    return maps.has($props, "display") and $props["display"] == "none";
 }
 
 /**
@@ -1112,7 +1158,7 @@ func odtListStyles(src as bytes, container as Node, into as map of string to Lis
                     def start as int init 1;
                     def raw as string init nodeAttr($src, $lvl, "start-value");
                     if ($raw != "") {
-                        $start = odtCount($raw, "text:start-value");
+                        $start = odtListStart($raw);
                     }
                     def name as string init "decimal";
                     if (maps.has($formats, $fmt)) {
@@ -1126,6 +1172,22 @@ func odtListStyles(src as bytes, container as Node, into as map of string to Lis
         $out[nodeAttr($src, $s, "name")] = $def1;
     }
     return $out;
+}
+
+/**
+ * The first number of a list.
+ *
+ * @param raw {string} the `text:start-value`
+ * @return {int} the number
+ * @throws {Error} kind "docs" for anything but 1 to `MAX_LIST_START`
+ */
+func odtListStart(raw as string) {
+    def t as string init strings.trim($raw);
+    if (not regex.matches('^[0-9]{1,10}$', $t) or convert.toInt($t) < 1 or
+        convert.toInt($t) > MAX_LIST_START) {
+        fail("bad text:start-value " + quoted($raw));
+    }
+    return convert.toInt($t);
 }
 
 /**
@@ -1243,6 +1305,7 @@ func odtListDefs(
  * @param skipFrom {int} the start of the change list, -1 for none
  * @param skipTo {int} the end of the change list
  * @return {list of int} start and end offsets in pairs, in document order
+ * @throws {Error} kind "docs" for a mark of a change the list does not hold
  */
 func odtInsertRanges(
     src as bytes,
@@ -1251,28 +1314,49 @@ func odtInsertRanges(
     skipFrom as int,
     skipTo as int) {
     def out as list of int init [];
-    if (len($regions) == 0) {
-        return $out;
-    }
     def ends as map of string to int init {};
+    for (def n in odtOutside(
+        elementsNamed($src, $textNode.openEnd, $textNode.innerEnd, "text:change"),
+        $skipFrom,
+        $skipTo)) {
+        odtCheckChange($src, $n, $regions);
+    }
     for (def n in odtOutside(
         elementsNamed($src, $textNode.openEnd, $textNode.innerEnd, "text:change-end"),
         $skipFrom,
         $skipTo)) {
+        odtCheckChange($src, $n, $regions);
         $ends[nodeAttr($src, $n, "change-id")] = $n.start;
     }
     for (def n in odtOutside(
         elementsNamed($src, $textNode.openEnd, $textNode.innerEnd, "text:change-start"),
         $skipFrom,
         $skipTo)) {
+        odtCheckChange($src, $n, $regions);
         def id as string init nodeAttr($src, $n, "change-id");
-        if (maps.has($regions, $id) and $regions[$id] == "insertion" and maps.has($ends, $id) and
+        if ($regions[$id] == "insertion" and maps.has($ends, $id) and
             $ends[$id] > $n.end) {
             $out[] = $n.end;
             $out[] = $ends[$id];
         }
     }
     return $out;
+}
+
+/**
+ * Refuse a change mark whose change the document does not hold.
+ *
+ * @param src {bytes} the part
+ * @param node {Node} the mark
+ * @param regions {map of string to string} change id to its kind
+ * @throws {Error} kind "docs" for an id no `text:changed-region` has
+ */
+func odtCheckChange(src as bytes, node as Node, regions as map of string to string) {
+    def id as string init nodeAttr($src, $node, "change-id");
+    if (not maps.has($regions, $id)) {
+        fail("a " + $node.name + " refers to change " + quoted($id) +
+            ", which the document does not hold");
+    }
 }
 
 /**
@@ -1335,7 +1419,7 @@ func odtScanMedia(src as bytes, parts as map of string to bytes, found as OdtMed
     def taken as map of string to bool init {};
     def held as int init 0;
     for (def m in $out.media) {
-        $taken[$m.name] = true;
+        $taken[strings.lower($m.name)] = true;
         $held = $held + len($m.data);
     }
     for (def frame in elementsNamed($src, 0, len($src), "draw:frame")) {
@@ -1405,18 +1489,18 @@ func odtScanMedia(src as bytes, parts as map of string to bytes, found as OdtMed
         if ($slash >= 0) {
             $name = $name[$slash + 1..];
         }
-        # a plain file name: no backslash, not empty, "." or ".."
-        $name = strings.replace($name, "\\", "_");
+        # a plain file name: no backslash or control character, not empty, "." or ".."
+        $name = regex.replace(CONTROL_CHARS, strings.replace($name, "\\", "_"), "_");
         if ($name == "" or $name == "." or $name == "..") {
             $name = "picture";
         }
         def plainName as string init $name;
         def n as int init len($out.media) + 1;
-        while (maps.has($taken, $name)) {
+        while (maps.has($taken, strings.lower($name))) {
             $name = convert.toString($n) + "-" + $plainName;
             $n = $n + 1;
         }
-        $taken[$name] = true;
+        $taken[strings.lower($name)] = true;
         $out.media[] = Media{
             name: $name,
             contentType: $types[$info.format],
@@ -1507,6 +1591,7 @@ func odtFlatText(src as bytes, node as Node, depth as int, room as int) {
         } elseif ($tag == "line-break") {
             $part = $part + "\n";
         } elseif ($tag != "note" and $tag != "annotation" and
+            not ($tag == "hidden-text" and nodeAttr($src, $c, "is-hidden") == "true") and
             not strings.startsWith($c.name, "draw:")) {
             $part = $part + odtFlatText($src, $c, $depth + 1, $room - $size);
         }
@@ -1574,10 +1659,11 @@ func odtSpaceCount(src as bytes, node as Node) {
  * An empty accumulator for a walk.
  *
  * @param used {OdtUse} what the document has used so far
+ * @param tables {int} how many tables the blocks are in
  * @return {OdtBlocksOut} no blocks, that use
  */
-func odtFresh(used as OdtUse) {
-    return OdtBlocksOut{blocks: [], used: $used, reach: -1, spans: []};
+func odtFresh(used as OdtUse, tables as int) {
+    return OdtBlocksOut{blocks: [], used: $used, tables: $tables, reach: -1, spans: []};
 }
 
 /**
@@ -1593,7 +1679,7 @@ func odtFresh(used as OdtUse) {
  * @param from {int} the offset to start at
  * @param limit {int} the offset to stop at
  * @param ctx {OdtReadContext} the read context
- * @param depth {int} nesting depth
+ * @param depth {int} how deep they are in lists and sections, 0 in the body alone
  * @param listId {int} the list these blocks are items of, 0 for none
  * @param level {int} their list level
  * @param acc {OdtBlocksOut} the blocks so far
@@ -1615,7 +1701,7 @@ func odtReadBlocks(
     while (isNode($c)) {
         def tag as string init localName($c.name);
         if ($tag == "p" or $tag == "h") {
-            $acc = odtReadParagraph($src, $c, $ctx, $depth, $listId, $level, $acc);
+            $acc = odtReadParagraph($src, $c, $ctx, $listId, $level, $acc);
         } elseif ($tag == "list") {
             if ($listId > 0) {
                 $acc = odtReadList(
@@ -1630,9 +1716,11 @@ func odtReadBlocks(
                 $acc = odtReadList($src, $c, $ctx, $depth + 1, 0, 0, $acc);
             }
         } elseif ($tag == "table") {
-            $acc = odtReadTable($src, $c, $ctx, $depth + 1, $acc);
+            $acc = odtReadTable($src, $c, $ctx, $acc);
         } elseif ($tag == "table-of-content" and $depth == 0 and $listId == 0) {
             $acc = odtReadContents($src, $c, $acc);
+        } elseif ($tag == "section" and odtSectionHidden($src, $c)) {
+            $acc.used.hidden = true;
         } elseif ($tag == "section" or $tag == "index-body" or $tag == "index-title" or
             $tag == "table-of-content" or $tag == "illustration-index" or $tag == "table-index" or
             $tag == "object-index" or $tag == "user-index" or $tag == "alphabetical-index" or
@@ -1657,6 +1745,20 @@ func odtReadBlocks(
         $c = nextElement($src, $c.end, $limit);
     }
     return $acc;
+}
+
+/**
+ * Whether a section is hidden: always (`text:display="none"`), or by a
+ * condition that held when the file was written (`text:is-hidden`).
+ *
+ * @param src {bytes} the part
+ * @param node {Node} the `text:section` element
+ * @return {bool} whether it is hidden
+ */
+func odtSectionHidden(src as bytes, node as Node) {
+    def display as string init nodeAttr($src, $node, "display");
+    return $display == "none" or
+        ($display == "condition" and nodeAttr($src, $node, "is-hidden") == "true");
 }
 
 /**
@@ -1742,12 +1844,11 @@ func odtReadList(
 /**
  * Read a paragraph or heading: a page break before or after it when its
  * style asks for one, and the paragraph unless it is an empty body paragraph
- * that only carries the break.
+ * that only carries the break. A paragraph hidden as a whole is left out.
  *
  * @param src {bytes} the part
  * @param node {Node} the `text:p` or `text:h` element
  * @param ctx {OdtReadContext} the read context
- * @param depth {int} nesting depth
  * @param listId {int} the list it is an item of, 0 for none
  * @param level {int} its list level
  * @param acc {OdtBlocksOut} the blocks so far
@@ -1757,7 +1858,6 @@ func odtReadParagraph(
     src as bytes,
     node as Node,
     ctx as OdtReadContext,
-    depth as int,
     listId as int,
     level as int,
     acc as OdtBlocksOut) {
@@ -1773,14 +1873,11 @@ func odtReadParagraph(
     if (maps.has($ctx.paras, $styleName)) {
         $info = $ctx.paras[$styleName];
     }
-    def read as OdtInlinesOut init odtReadInlines(
-        $src,
-        $node,
-        $ctx,
-        $info.props,
-        $depth,
-        $acc.used);
+    def read as OdtInlinesOut init odtReadInlines($src, $node, $ctx, $info.props, $acc.used);
     $acc.used = $read.used;
+    if ($read.hidden) {
+        return $acc;
+    }
     def b as Block init paragraph($read.inlines);
     $b.align = $info.align;
     if (localName($node.name) == "h" and $info.role != "title" and $info.role != "subtitle") {
@@ -1868,22 +1965,22 @@ func odtCodeText(inlines as list of Inline) {
 /**
  * The inlines of a paragraph, walked in document order with an explicit stack
  * of open spans and links, so the white space state crosses span boundaries.
+ * Hidden text is left out.
  *
  * @param src {bytes} the part
  * @param p {Node} the paragraph element
  * @param ctx {OdtReadContext} the read context
  * @param base {map of string to string} the paragraph style's direct text properties
- * @param depth {int} nesting depth
  * @param used {OdtUse} what the document has used so far
  * @return {OdtInlinesOut} the inlines, and the use after them
- * @throws {Error} kind "limit" past `MAX_INLINES`, `MAX_TEXT` or `MAX_NESTING`
+ * @throws {Error} kind "limit" past `MAX_INLINES`, `MAX_DOC_INLINES`,
+ *   `MAX_TEXT` or `MAX_NESTING`
  */
 func odtReadInlines(
     src as bytes,
     p as Node,
     ctx as OdtReadContext,
     base as map of string to string,
-    depth as int,
     used as OdtUse) {
     def out as list of Inline init [];
     # text merged into the last inline, joined once instead of grown piece by piece
@@ -1894,18 +1991,25 @@ func odtReadInlines(
             end: $p.end,
             props: $base,
             style: odtRunOf($base, $ctx),
-            link: ""
+            link: "",
+            hidden: odtNotShown($base)
         }
     ];
     # the stack is popped by moving top, not by slicing a copy of it
     def top as int init 0;
     def chars as int init $used.text;
     def tracked as bool init len($ctx.inserts) > 0;
+    def dropped as bool init $used.hidden;
+    # the paragraph is hidden as a whole
+    def whole as bool init false;
     def space as bool init true;
     def at as int init $p.openEnd;
     while ($top >= 0) {
         if (len($out) > MAX_INLINES) {
             failLimit("a paragraph of more than " + convert.toString(MAX_INLINES) + " inlines");
+        }
+        if ($used.inlines + len($out) > MAX_DOC_INLINES) {
+            failLimit("more than " + convert.toString(MAX_DOC_INLINES) + " inlines");
         }
         def limit as int init $stack[$top].limit;
         def c as Node init nextChild($src, $at, $limit);
@@ -1913,7 +2017,7 @@ func odtReadInlines(
         if (isNode($c)) {
             $stop = $c.start;
         }
-        if ($stop > $at) {
+        if ($stop > $at and not $stack[$top].hidden) {
             def t as string init odtChars($src, $at, $stop, $space);
             if ($t != "") {
                 $chars = $chars + len($t);
@@ -1949,15 +2053,24 @@ func odtReadInlines(
             continue;
         }
         $at = $c.end;
+        if ($stack[$top].hidden) {
+            $dropped = true;
+            def inner as string init localName($c.name);
+            # a span inside may show its text again
+            if ($inner != "span" and $inner != "a") {
+                continue;
+            }
+        }
         if ($c.name == "text:span" or $c.name == "text:a") {
             # the common container first; its text is read in place
-            checkDepth($depth + $top + 1, "an inline element");
+            checkDepth($top + 1, "an inline element");
             def frame as OdtOpen init OdtOpen{
                 limit: $c.innerEnd,
                 end: $c.end,
                 props: $stack[$top].props,
                 style: $stack[$top].style,
-                link: $stack[$top].link
+                link: $stack[$top].link,
+                hidden: $stack[$top].hidden
             };
             if ($c.name == "text:a") {
                 $frame.link = odtLink(nodeAttr($src, $c, "href"));
@@ -1971,6 +2084,7 @@ func odtReadInlines(
                         $frame.props = odtMergeProps($frame.props, $ctx.texts[$name]);
                         $frame.style = odtRunOf($frame.props, $ctx);
                     }
+                    $frame.hidden = odtNotShown($frame.props);
                 }
             }
             $top = $top + 1;
@@ -1983,6 +2097,17 @@ func odtReadInlines(
             continue;
         }
         def tag as string init localName($c.name);
+        if (($tag == "hidden-text" or $tag == "hidden-paragraph") and
+            nodeAttr($src, $c, "is-hidden") == "true") {
+            $dropped = true;
+            if ($tag == "hidden-paragraph") {
+                $whole = true;
+                $out = [];
+                $run = [];
+                break;
+            }
+            continue;
+        }
         if ($tag == "s") {
             def spaces as string init odtSpaceCount($src, $c);
             $chars = $chars + len($spaces);
@@ -2040,7 +2165,7 @@ func odtReadInlines(
                     "note-body");
                 if (isNode($body)) {
                     def t as string init strings.join(
-                        odtFlatParagraphs($src, $body, $depth + $top + 1, MAX_TEXT - $chars),
+                        odtFlatParagraphs($src, $body, $top + 1, MAX_TEXT - $chars),
                         " ");
                     if ($t != "") {
                         $chars = $chars + len($t);
@@ -2100,13 +2225,14 @@ func odtReadInlines(
                     $out[] = $x;
                 }
             } elseif (isNode($box)) {
-                checkDepth($depth + $top + 1, "an inline element");
+                checkDepth($top + 1, "an inline element");
                 def frame as OdtOpen init OdtOpen{
                     limit: $box.innerEnd,
                     end: $c.end,
                     props: $stack[$top].props,
                     style: $stack[$top].style,
-                    link: $stack[$top].link
+                    link: $stack[$top].link,
+                    hidden: $stack[$top].hidden
                 };
                 $top = $top + 1;
                 if ($top >= len($stack)) {
@@ -2118,19 +2244,21 @@ func odtReadInlines(
             }
         } elseif (not odtSkipInline($c.name, $tag)) {
             # span, link, field: a container whose text is read in place
-            checkDepth($depth + $top + 1, "an inline element");
+            checkDepth($top + 1, "an inline element");
             def frame as OdtOpen init OdtOpen{
                 limit: $c.innerEnd,
                 end: $c.end,
                 props: $stack[$top].props,
                 style: $stack[$top].style,
-                link: $stack[$top].link
+                link: $stack[$top].link,
+                hidden: $stack[$top].hidden
             };
             if ($tag == "span") {
                 def name as string init nodeAttr($src, $c, "style-name");
                 if (maps.has($ctx.texts, $name) and len($ctx.texts[$name]) > 0) {
                     $frame.props = odtMergeProps($frame.props, $ctx.texts[$name]);
                     $frame.style = odtRunOf($frame.props, $ctx);
+                    $frame.hidden = odtNotShown($frame.props);
                 }
             } elseif ($tag == "a") {
                 $frame.link = odtLink(nodeAttr($src, $c, "href"));
@@ -2149,7 +2277,14 @@ func odtReadInlines(
     }
     return OdtInlinesOut{
         inlines: $out,
-        used: OdtUse{blocks: $used.blocks, cells: $used.cells, text: $chars}
+        used: OdtUse{
+            blocks: $used.blocks,
+            cells: $used.cells,
+            text: $chars,
+            inlines: $used.inlines + len($out),
+            hidden: $dropped
+        },
+        hidden: $whole or (len($out) == 0 and odtNotShown($base))
     };
 }
 
@@ -2234,18 +2369,12 @@ func odtDeleted(src as bytes, node as Node, ctx as OdtReadContext) {
  * @param src {bytes} the part
  * @param node {Node} the `table:table` element
  * @param ctx {OdtReadContext} the read context
- * @param depth {int} nesting depth
  * @param acc {OdtBlocksOut} the blocks so far
  * @return {OdtBlocksOut} the blocks with the table appended
  * @throws {Error} kind "docs" for a bad span or repeat; kind "limit" past a cap
  */
-func odtReadTable(
-    src as bytes,
-    node as Node,
-    ctx as OdtReadContext,
-    depth as int,
-    acc as OdtBlocksOut) {
-    checkDepth($depth, "a table");
+func odtReadTable(src as bytes, node as Node, ctx as OdtReadContext, acc as OdtBlocksOut) {
+    checkDepth($acc.tables + 1, "a table");
     # a row of a nested table only stands inside a row of this one, so no row
     # element at all means no row
     def prefix as string init $node.name[..len($node.name) - len(localName($node.name))];
@@ -2262,11 +2391,11 @@ func odtReadTable(
     while (isNode($c)) {
         def tag as string init localName($c.name);
         if ($tag == "table-row") {
-            $acc = odtReadRow($src, $c, $ctx, $depth, $idx, $acc);
+            $acc = odtReadRow($src, $c, $ctx, $idx, $acc);
         } elseif ($tag == "table-header-rows" or $tag == "table-rows" or
             $tag == "table-row-group") {
             def before as int init len($acc.blocks[$idx].rows);
-            $acc = odtReadRows($src, $c, $ctx, $depth, 0, $idx, $acc);
+            $acc = odtReadRows($src, $c, $ctx, 0, $idx, $acc);
             if ($tag == "table-header-rows" and $before == 0) {
                 $acc.blocks[$idx].headerRows = len($acc.blocks[$idx].rows);
             }
@@ -2333,7 +2462,6 @@ func odtColumnCount(src as bytes, node as Node, groups as int) {
  * @param src {bytes} the part
  * @param node {Node} the group element
  * @param ctx {OdtReadContext} the read context
- * @param depth {int} nesting depth
  * @param groups {int} how deep the row groups nest
  * @param idx {int} the table's index in `acc.blocks`
  * @param acc {OdtBlocksOut} the blocks so far, the table among them
@@ -2343,7 +2471,6 @@ func odtReadRows(
     src as bytes,
     node as Node,
     ctx as OdtReadContext,
-    depth as int,
     groups as int,
     idx as int,
     acc as OdtBlocksOut) {
@@ -2352,10 +2479,10 @@ func odtReadRows(
     while (isNode($c)) {
         def tag as string init localName($c.name);
         if ($tag == "table-row") {
-            $acc = odtReadRow($src, $c, $ctx, $depth, $idx, $acc);
+            $acc = odtReadRow($src, $c, $ctx, $idx, $acc);
         } elseif ($tag == "table-header-rows" or $tag == "table-rows" or
             $tag == "table-row-group") {
-            $acc = odtReadRows($src, $c, $ctx, $depth, $groups + 1, $idx, $acc);
+            $acc = odtReadRows($src, $c, $ctx, $groups + 1, $idx, $acc);
         }
         $c = nextElement($src, $c.end, $node.innerEnd);
     }
@@ -2373,19 +2500,17 @@ func odtReadRows(
  * @param src {bytes} the part
  * @param node {Node} the `table:table-row` element
  * @param ctx {OdtReadContext} the read context
- * @param depth {int} nesting depth
  * @param idx {int} the table's index in `acc.blocks`
  * @param acc {OdtBlocksOut} the blocks so far, the table among them
  * @return {OdtBlocksOut} the blocks with the row appended to the table
  * @throws {Error} kind "docs" for a bad span or repeat; kind "limit" past
- *   `MAX_SPAN`, `ODT_MAX_CELLS` cells in a row, or `MAX_CELLS`, `MAX_BLOCKS`
- *   or `MAX_TEXT` in the document
+ *   `MAX_SPAN`, `ODT_MAX_CELLS` cells in a row, or `MAX_CELLS`, `MAX_BLOCKS`,
+ *   `MAX_DOC_INLINES` or `MAX_TEXT` in the document
  */
 func odtReadRow(
     src as bytes,
     node as Node,
     ctx as OdtReadContext,
-    depth as int,
     idx as int,
     acc as OdtBlocksOut) {
     def times as int init 1;
@@ -2426,10 +2551,10 @@ func odtReadRow(
                 $c.openEnd,
                 $c.innerEnd,
                 $ctx,
-                $depth + 1,
+                1,
                 0,
                 0,
-                odtFresh(odtCharge($acc.used, 0, $colspan * $rowspan, 0)));
+                odtFresh(odtCharge($acc.used, 0, $colspan * $rowspan, 0), $acc.tables + 1));
             $acc.used = odtChargeCopies($inner.used, $before, $copies - 1);
             def cl as Cell init cell($inner.blocks);
             $cl.colspan = $colspan;
@@ -2609,13 +2734,13 @@ func odtReadMeta(src as bytes) {
 
 /**
  * A document date as the model holds it: ISO 8601, or `""` for a date in any
- * other form, which is metadata not worth refusing a document over.
+ * other form or one that does not exist, which is metadata not worth refusing a document over.
  *
  * @param raw {string} the date as written
  * @return {string} the date, or `""`
  */
 func odtDate(raw as string) {
-    if (regex.matches(ISO_DATE, $raw)) {
+    if (normalDate($raw) != "") {
         return $raw;
     }
     return "";

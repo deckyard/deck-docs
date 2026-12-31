@@ -30,6 +30,7 @@ fs.writeBytes("invoice-7.docx", docs.fillDocx(
 | Rows | A table row holding `{{key.field}}` for a `key` of `FillOptions.rows` is repeated once per record; no records removes the row. With a table inside a table that is the innermost row holding it, repeated again in every copy of a repeated outer row |
 | Where | DOCX: body, headers, footers, footnotes, endnotes. ODT: body and the styles part (headers and footers) |
 | Markup | Comments, CDATA sections and processing instructions are copied through untouched; an attribute value may hold the other quote character (`w:val="Client's name"`) |
+| Limits | A template holding more than `MAX_TAGS` tags, or growing past that or past 256 Mi characters when its rows are repeated, is refused with `"limit"` before a row is copied |
 | Values | A value holding a character XML forbids (C0 controls other than tab and line end, U+FFFE, U+FFFF) is refused with `"docs"`; `{{` in a value is text, not a placeholder |
 
 `placeholders(b)` lists the names a template holds, in order of first use,

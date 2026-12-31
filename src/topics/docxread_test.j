@@ -789,7 +789,13 @@ func testReadDocxCountsBlocksOverTheDocument() {
 }
 
 func testDxCountCharsCapsTheText() {
-    def acc as DxBlocksOut init dxNoBlocks(DxTally{blocks: 0, cells: 0, chars: MAX_TEXT - 1});
+    def acc as DxBlocksOut init dxNoBlocks(DxTally{
+        blocks: 0,
+        cells: 0,
+        chars: MAX_TEXT - 1,
+        inlines: 0,
+        hidden: false
+    });
     testing.assertEqual(dxCountChars($acc, 1).tally.chars, MAX_TEXT);
     testing.assertThrowsArgs("dxCountChars", [$acc, 2], "limit");
 }
@@ -952,4 +958,160 @@ func testReadDocxKeepsEachSizeOfAPicture() {
     }
     testing.assertEqual($got, ["i.png", "i-2.png", "i.png", "i-2.png"]);
     testing.assertEqual([$d.media[0].width, $d.media[1].width], [40, 80]);
+}
+
+func testReadDocxCountsInlinesOverTheDocument() {
+    def acc as DxBlocksOut init dxNoBlocks(
+        DxTally{blocks: 0, cells: 0, chars: 0, inlines: MAX_DOC_INLINES - 50, hidden: false});
+    testing.assertEqual(dxCountInlines($acc, 50).tally.inlines, MAX_DOC_INLINES);
+    testing.assertThrowsArgs("dxCountInlines", [$acc, 51], "limit");
+    # Twenty paragraphs, each below MAX_INLINES.
+    def many as string init dxtP(
+        "",
+        "<w:r>" + dxtTimes("<w:tab/>", MAX_DOC_INLINES // 20 + 1) + "</w:r>");
+    testing.assertThrowsArgs("dxtRead", [dxtTimes($many, 20)], "limit");
+}
+
+# A code paragraph's text grows line by line; it is joined once.
+func codeParagraph(lines as int) {
+    def out as list of Inline init [];
+    def line as string init strings.replicate("x", 1000);
+    for (def i in 0..$lines) {
+        $out[] = text($line);
+        $out[] = lineBreak();
+    }
+    return $out;
+}
+
+func testDxFoldCodeIsLinear() {
+    def folded as list of Inline init dxFoldCode([
+        text("a"),
+        tab(),
+        text("b"),
+        lineBreak(),
+        noteRef(0),
+        text("c")
+    ]);
+    testing.assertEqual($folded, [text("a\tb\n"), noteRef(0), text("c")]);
+    def small as list of Inline init codeParagraph(500);
+    def large as list of Inline init codeParagraph(4000);
+    def t0 as int init time.unixMilliseconds(time.now());
+    dxFoldCode($small);
+    def t1 as int init time.unixMilliseconds(time.now());
+    def out as list of Inline init dxFoldCode($large);
+    def t2 as int init time.unixMilliseconds(time.now());
+    testing.assertEqual(len($out[0].text), 4000 * 1001);
+    testing.assertTrue($t2 - $t1 < 24 * ($t1 - $t0) + 500);
+}
+
+/**
+ * The fixture's styles with a hidden paragraph and character style.
+ *
+ * @return {string} the part
+ */
+func hidingStyles() {
+    return strings.replace(
+        DXT_STYLES,
+        '</w:styles>',
+        '<w:style w:type="paragraph" w:styleId="HidePara"><w:name w:val="Hide Para"/>' +
+            '<w:rPr><w:vanish/></w:rPr></w:style>' +
+            '<w:style w:type="paragraph" w:styleId="HideSub"><w:name w:val="Hide Sub"/>' +
+            '<w:basedOn w:val="HidePara"/></w:style>' +
+            '<w:style w:type="character" w:styleId="HideChar"><w:name w:val="Hide Char"/>' +
+            '<w:rPr><w:vanish/></w:rPr></w:style></w:styles>');
+}
+
+/**
+ * The plain text of a body read with `hidingStyles`.
+ *
+ * @param body {string} the content of `w:body`
+ * @return {string} the text
+ */
+func hidingText(body as string) {
+    def parts as map of string to string init dxtParts($body, dxtStyleRels());
+    $parts["word/styles.xml"] = hidingStyles();
+    $parts["word/numbering.xml"] = DXT_NUMBERING;
+    return plainText(readDocx(dxtPack($parts, {})));
+}
+
+func testReadDocxDropsHiddenRuns() {
+    def body as string init dxtP(
+        "",
+        dxtR("", "a") + dxtR("<w:vanish/>", "H") +
+            dxtR('<w:vanish w:val="1"/>', "H") + dxtR('<w:vanish w:val="0"/>', "b") +
+            dxtR('<w:rStyle w:val="HideChar"/>', "H") +
+            dxtR('<w:rStyle w:val="HideChar"/><w:vanish w:val="false"/>', "c"));
+    testing.assertEqual(hidingText($body), "abc");
+}
+
+func testReadDocxDropsHiddenParagraphs() {
+    def body as string init dxtP('<w:pStyle w:val="HidePara"/>', dxtR("", "H")) +
+        dxtP('<w:pStyle w:val="HideSub"/>', dxtR("", "H")) +
+        dxtP('<w:rPr><w:vanish/></w:rPr>', dxtR("<w:vanish/>", "H")) +
+        dxtP('<w:pageBreakBefore/><w:pStyle w:val="HidePara"/>', dxtR("", "H")) +
+        dxtP('<w:pStyle w:val="HidePara"/>', dxtR('<w:vanish w:val="0"/>', "shown")) +
+        dxtP('<w:rPr><w:vanish/></w:rPr>', dxtR("", "mark only"));
+    testing.assertEqual(hidingText($body), "shown\nmark only");
+}
+
+func testReadDocxDropsHiddenPicturesAndNotes() {
+    def rels as string init dxtRel("rF", "footnotes", "footnotes.xml");
+    def ref as string init '<w:footnoteReference w:id="';
+    def body as string init dxtP(
+        "",
+        '<w:r><w:rPr><w:vanish/></w:rPr>' + $ref + '1"/></w:r><w:r>' +
+            $ref + '2"/></w:r>');
+    def parts as map of string to string init dxtParts($body, $rels);
+    $parts["word/footnotes.xml"] = '<w:footnotes' + DXT_NS + '><w:footnote w:id="1">' +
+        dxtP("", dxtR("", "HIDDEN")) + '</w:footnote><w:footnote w:id="2">' +
+        dxtP("", dxtR("", "shown")) + '</w:footnote></w:footnotes>';
+    def d as Document init readDocx(dxtPack($parts, {}));
+    testing.assertEqual(len($d.notes), 1);
+    testing.assertEqual(inlinesText($d.notes[0].blocks[0].inlines), "shown");
+    testing.assertEqual($d.blocks[0].inlines[0].note, 0);
+}
+
+func testReadDocxRefusesARepeatedOrMissingNoteId() {
+    def rels as string init dxtRel("rF", "footnotes", "footnotes.xml") +
+        dxtRel("rE", "endnotes", "endnotes.xml") + dxtRel("rC", "comments", "comments.xml");
+    def note as string init dxtP("", dxtR("", "n"));
+    for (def part in ["footnote", "endnote", "comment"]) {
+        for (def ids in [[' w:id="2"', ' w:id="2"'], [' w:id="2"', ""]]) {
+            def parts as map of string to string init dxtParts(dxtP("", dxtR("", "x")), $rels);
+            for (def p in ["footnote", "endnote", "comment"]) {
+                def inner as string init "<w:" + $p + ' w:id="7">' + $note + "</w:" + $p + ">";
+                if ($p == $part) {
+                    $inner = "";
+                    for (def id in $ids) {
+                        $inner = $inner + "<w:" + $p + $id + ">" + $note + "</w:" + $p + ">";
+                    }
+                }
+                $parts["word/" + $p + "s.xml"] = "<w:" + $p + "s" + DXT_NS + ">" + $inner +
+                    "</w:" + $p + "s>";
+            }
+            testing.assertThrowsArgs("readDocx", [dxtPack($parts, {})], "docs");
+        }
+    }
+}
+
+func testReadDocxTakesNamespacesDeclaredOnContainers() {
+    def marked as string init '<w:p q:mark="1"><w:r><w:t>cell</w:t></w:r></w:p>';
+    # on a cell, and again with another URI on a cell inside it
+    def body as string init '<w:tbl><w:tr><w:tc xmlns:q="urn:q">' + $marked +
+        '<w:tbl><w:tr><w:tc xmlns:q="urn:r" xmlns:s="urn:s"><w:p s:a="1" q:mark="1"/></w:tc>' +
+        '</w:tr></w:tbl>' + $marked + '</w:tc><w:tc><w:p/></w:tc></w:tr></w:tbl>' +
+        '<w:sdt xmlns:q="urn:q"><w:sdtContent>' + $marked + '</w:sdtContent></w:sdt>';
+    testing.assertEqual(plainText(dxtRead($body)), "cell  cell\t\ncell");
+    # past the container the prefix is unknown again; the whole part says so first
+    testing.assertThrowsArgs("dxtRead", [$body + $marked], "docs");
+}
+
+func testReadDocxTakesNamespacesDeclaredOnANote() {
+    def parts as map of string to string init dxtParts(
+        dxtP("", '<w:r><w:footnoteReference w:id="1"/></w:r>'),
+        dxtRel("rF", "footnotes", "footnotes.xml"));
+    $parts["word/footnotes.xml"] = '<w:footnotes' + DXT_NS +
+        '><w:footnote w:id="1" xmlns:q="urn:q"><w:p q:mark="1"><w:r><w:t>n</w:t></w:r></w:p>' +
+        '</w:footnote></w:footnotes>';
+    testing.assertEqual(len(readDocx(dxtPack($parts, {})).notes), 1);
 }

@@ -580,19 +580,170 @@ export func contents(depth as int, title as string) as Block {
 }
 
 /**
- * The entries a table of contents lists: the document's headings (top level,
- * outside tables) down to its depth, in order.
+ * What some blocks refer to.
  *
- * @param blocks {list of Block} the document's blocks
- * @param depth {int} the deepest level listed
- * @return {list of Block} each heading, as it stands
+ * @field notes {map of int to bool} the indexes of the notes
+ * @field media {map of string to bool} the names of the pictures
  */
-func contentsEntries(blocks as list of Block, depth as int) {
-    def out as list of Block init [];
+def struct BlockRefs {
+    notes as map of int to bool,
+    media as map of string to bool
+};
+
+/**
+ * Add what blocks refer to.
+ *
+ * @param refs {BlockRefs} the references so far, moved in and out
+ * @param blocks {list of Block} the blocks
+ * @return {BlockRefs} the references with these added
+ */
+func blockRefs(refs as BlockRefs, blocks as list of Block) {
     for (def b in $blocks) {
-        if ($b.kind == "paragraph" and $b.style == "heading" and $b.level <= $depth) {
-            $out[] = $b;
+        for (def x in $b.inlines) {
+            if ($x.kind == "note") {
+                $refs.notes[$x.note] = true;
+            } elseif ($x.kind == "image") {
+                $refs.media[$x.media] = true;
+            }
         }
+        for (def r in $b.rows) {
+            for (def c in $r.cells) {
+                $refs = blockRefs($refs, $c.blocks);
+            }
+        }
+    }
+    return $refs;
+}
+
+/**
+ * Blocks with their note references renumbered.
+ *
+ * @param blocks {list of Block} the blocks, moved in and out
+ * @param numbers {map of int to int} old note index to new
+ * @return {list of Block} the blocks
+ */
+func renumberNotes(blocks as list of Block, numbers as map of int to int) {
+    for (def i in 0..len($blocks)) {
+        for (def k in 0..len($blocks[$i].inlines)) {
+            if ($blocks[$i].inlines[$k].kind == "note") {
+                $blocks[$i].inlines[$k].note = $numbers[$blocks[$i].inlines[$k].note];
+            }
+        }
+        for (def r in 0..len($blocks[$i].rows)) {
+            for (def c in 0..len($blocks[$i].rows[$r].cells)) {
+                $blocks[$i].rows[$r].cells[$c].blocks = renumberNotes(
+                    $blocks[$i].rows[$r].cells[$c].blocks,
+                    $numbers);
+            }
+        }
+    }
+    return $blocks;
+}
+
+/**
+ * A document without the notes and pictures nothing refers to: what a reader
+ * leaves behind when it drops hidden text.
+ *
+ * @param d {Document} the document, moved in and out
+ * @return {Document} the document, its notes numbered anew
+ */
+func dropUnreferred(d as Document) {
+    def refs as BlockRefs init BlockRefs{notes: {}, media: {}};
+    for (def part in [$d.blocks, $d.header, $d.footer]) {
+        $refs = blockRefs($refs, $part);
+    }
+    def notes as list of Note init [];
+    def numbers as map of int to int init {};
+    for (def i in 0..len($d.notes)) {
+        if (maps.has($refs.notes, $i)) {
+            $numbers[$i] = len($notes);
+            $notes[] = $d.notes[$i];
+            $refs = blockRefs($refs, $d.notes[$i].blocks);
+        }
+    }
+    def media as list of Media init [];
+    for (def m in $d.media) {
+        if (maps.has($refs.media, $m.name)) {
+            $media[] = $m;
+        }
+    }
+    $d.notes = $notes;
+    $d.media = $media;
+    $d.blocks = renumberNotes($d.blocks, $numbers);
+    $d.header = renumberNotes($d.header, $numbers);
+    $d.footer = renumberNotes($d.footer, $numbers);
+    return $d;
+}
+
+/**
+ * An entry of a table of contents.
+ *
+ * @field level {int} the heading's level
+ * @field text {string} its text
+ */
+def struct ContentsEntry {
+    level as int,
+    text as string
+};
+
+/**
+ * The depths of the tables of contents a document holds, in its body, header
+ * and footer.
+ *
+ * @param d {Document} the document
+ * @return {map of int to bool} each depth in use
+ */
+func contentsDepths(d as Document) {
+    def out as map of int to bool init {};
+    for (def i in 0..len($d.blocks)) {
+        if ($d.blocks[$i].kind == "toc") {
+            $out[$d.blocks[$i].level] = true;
+        }
+    }
+    for (def b in $d.header) {
+        if ($b.kind == "toc") {
+            $out[$b.level] = true;
+        }
+    }
+    for (def b in $d.footer) {
+        if ($b.kind == "toc") {
+            $out[$b.level] = true;
+        }
+    }
+    return $out;
+}
+
+/**
+ * The entries of the tables of contents a document holds: the body's headings
+ * (top level, outside tables) down to each depth in use, in order. Gathered
+ * once, as every table of contents of one depth lists the same.
+ *
+ * @param d {Document} the document
+ * @return {map of int to list of ContentsEntry} the entries by depth
+ */
+func contentsEntries(d as Document) {
+    def out as map of int to list of ContentsEntry init {};
+    def depths as map of int to bool init contentsDepths($d);
+    if (len($depths) == 0) {
+        return $out;
+    }
+    def all as list of ContentsEntry init [];
+    for (def i in 0..len($d.blocks)) {
+        if ($d.blocks[$i].kind == "paragraph" and $d.blocks[$i].style == "heading") {
+            $all[] = ContentsEntry{
+                level: $d.blocks[$i].level,
+                text: inlinesText($d.blocks[$i].inlines)
+            };
+        }
+    }
+    for (def depth in $depths) {
+        def some as list of ContentsEntry init [];
+        for (def e in $all) {
+            if ($e.level <= $depth) {
+                $some[] = $e;
+            }
+        }
+        $out[$depth] = $some;
     }
     return $out;
 }
@@ -748,18 +899,16 @@ export func bullets() as ListDef {
  *
  * @param format {string} `"decimal"`, `"lowerLetter"`, `"upperLetter"`, `"lowerRoman"` or
  *   `"upperRoman"`
- * @param start {int} the first number, 1 or more
+ * @param start {int} the first number, 1 to 2147483647
  * @return {ListDef} the definition
- * @throws {Error} kind "docs" for an unknown format or a start below 1
+ * @throws {Error} kind "docs" for an unknown format or a start out of range
  */
 export func numbering(format as string, start as int) as ListDef {
     if ($format != "decimal" and $format != "lowerLetter" and $format != "upperLetter" and
         $format != "lowerRoman" and $format != "upperRoman") {
         fail("unknown number format " + quoted($format));
     }
-    if ($start < 1) {
-        fail("a list starts at 1 or more, not " + convert.toString($start));
-    }
+    checkListStart($start);
     return ListDef{ordered: true, start: $start, format: $format};
 }
 
@@ -805,10 +954,12 @@ export func addNote(d as Document, blocks as list of Block) as Document {
  * @param d {Document} the document
  * @param name {string} a unique name with the format's extension (`"logo.png"`)
  * @param data {bytes} a PNG, JPEG or GIF
- * @param width {int} display width in pixels, or 0
- * @param height {int} display height in pixels, or 0
+ * @param width {int} display width in pixels, up to 100000, or 0
+ * @param height {int} display height in pixels, up to 100000, or 0
  * @return {Document} the document with the picture added
- * @throws {Error} kind "docs" for a name already used, or data that is not a PNG, JPEG or GIF
+ * @throws {Error} kind "docs" for a name already used (upper and lower case
+ *   are the same), data that is not a PNG, JPEG or GIF, or a side, given or
+ *   from the aspect ratio, that is not 1 to 100000 pixels
  * @example
  *   $d = docs.addMedia($d, "logo.png", fs.readBytes("logo.png"), 0, 0);
  *   $d.blocks[] = docs.paragraph([docs.image("logo.png", "Logo")]);
@@ -820,20 +971,26 @@ export func addMedia(
     width as int,
     height as int) as Document {
     for (def m in $d.media) {
-        if ($m.name == $name) {
-            fail("a picture named " + quoted($name) + " is already in the document");
+        if (strings.lower($m.name) == strings.lower($name)) {
+            fail("a picture named " + quoted($m.name) + " is already in the document");
         }
+    }
+    if ($width < 0 or $height < 0 or $width > MAX_PICTURE_PX or $height > MAX_PICTURE_PX) {
+        failPictureSize($name, $width, $height);
     }
     def info as list of int init pictureInfo($data);
     def w as int init $width;
     def h as int init $height;
-    if ($w <= 0 and $h <= 0) {
+    if ($w == 0 and $h == 0) {
         $w = $info[1];
         $h = $info[2];
-    } elseif ($w <= 0) {
+    } elseif ($w == 0) {
         $w = ($info[1] * $h) // math.max($info[2], 1);
-    } elseif ($h <= 0) {
+    } elseif ($h == 0) {
         $h = ($info[2] * $w) // math.max($info[1], 1);
+    }
+    if ($w < 1 or $h < 1 or $w > MAX_PICTURE_PX or $h > MAX_PICTURE_PX) {
+        failPictureSize($name, $w, $h);
     }
     def types as list of string init ["image/png", "image/jpeg", "image/gif"];
     def out as Document init $d;
@@ -845,6 +1002,20 @@ export func addMedia(
         height: $h
     };
     return $out;
+}
+
+/**
+ * Refuse a picture's display size.
+ *
+ * @param name {string} the picture's name
+ * @param width {int} the width in pixels
+ * @param height {int} the height in pixels
+ * @throws {Error} kind "docs", always
+ */
+func failPictureSize(name as string, width as int, height as int) {
+    fail("picture " + quoted($name) + " is " + convert.toString($width) + " x " +
+        convert.toString($height) + " pixels; each side must be 1 to " +
+        convert.toString(MAX_PICTURE_PX));
 }
 
 /**
@@ -943,6 +1114,9 @@ func inlinesText(inlines as list of Inline) {
     return strings.join($parts, "");
 }
 
+/** The highest first number of a list, a 32-bit number in every format. */
+def const MAX_LIST_START as int init 2147483647;
+
 /** The longest side of a page, in twips: 200 inches, the largest PDF page. */
 def const MAX_PAGE_TWIPS as int init 288000;
 
@@ -955,9 +1129,15 @@ def const MAX_PICTURE_PX as int init 100000;
  */
 def const NON_XML as string init '[\x00-\x08\x0B\x0C\x0E-\x1F\x{FFFE}\x{FFFF}]';
 
-/** An ISO 8601 date, optionally with a time and a zone, as the writers take it. */
-def const ISO_DATE as string init '^\d{4}-\d{2}-\d{2}(?:[T ' +
-    ']\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$';
+/** The control characters, which a file name cannot hold everywhere. */
+def const CONTROL_CHARS as string init '[\x00-\x1F\x7F]';
+
+/**
+ * An ISO 8601 date, optionally with a time and a zone, as the writers take it:
+ * year, month, day, hour, minute, second, fraction with its point, zone.
+ */
+def const ISO_DATE as string init '^(\d{4})-(\d{2})-(\d{2})(?:[T ' +
+    '](\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$';
 
 /**
  * What `checkDocument` gathers while it walks the blocks: what references
@@ -967,22 +1147,91 @@ def const ISO_DATE as string init '^\d{4}-\d{2}-\d{2}(?:[T ' +
  * @field lists {int} how many list definitions there are
  * @field notes {int} how many footnotes there are
  * @field comments {int} how many comments there are
- * @field media {map of string to bool} the picture names
- * @field blocks {int} blocks so far
- * @field cells {int} table grid slots so far (a cell counts colspan x rowspan, a gap 1)
- * @field texts {list of string} the text strings, counted for `MAX_TEXT` when joined
+ * @field media {map of string to int} the size in bytes of each picture, by name
+ * @field used {DocUse} what is used of the caps so far
+ * @field noteUse {list of DocUse} what each footnote's content uses, once checked
+ * @field noted {list of bool} whether a footnote has been referred to
+ * @field contents {map of int to DocUse} what a table of contents of each depth writes
+ * @field texts {list of string} the text strings
  * @field others {list of string} the other strings written (fonts, links, properties)
  */
 def struct DocCheck {
     lists as int,
     notes as int,
     comments as int,
-    media as map of string to bool,
-    blocks as int,
-    cells as int,
+    media as map of string to int,
+    used as DocUse,
+    noteUse as list of DocUse,
+    noted as list of bool,
+    contents as map of int to DocUse,
     texts as list of string,
     others as list of string
 };
+
+/**
+ * What a document uses of the caps on its whole. What is written more than
+ * once is counted at every place: a footnote's content at each reference to
+ * it, a heading in each table of contents, a picture's bytes at each inline
+ * that shows it.
+ *
+ * @field blocks {int} blocks, against `MAX_BLOCKS`
+ * @field cells {int} table grid slots (a cell counts colspan x rowspan, a gap
+ *   1), against `MAX_CELLS`
+ * @field inlines {int} inlines, against `MAX_DOC_INLINES`
+ * @field chars {int} characters of text, links, fonts and picture names,
+ *   against `MAX_TEXT`
+ * @field pictures {int} bytes of pictures shown, against `MAX_INFLATED`
+ */
+def struct DocUse {
+    blocks as int,
+    cells as int,
+    inlines as int,
+    chars as int,
+    pictures as int
+};
+
+/**
+ * Nothing used of any cap.
+ *
+ * @return {DocUse} every count 0
+ */
+func noUse() {
+    return DocUse{blocks: 0, cells: 0, inlines: 0, chars: 0, pictures: 0};
+}
+
+/**
+ * Add to what a document uses, refusing it past a cap.
+ *
+ * @param used {DocUse} the use so far
+ * @param more {DocUse} the use to add
+ * @return {DocUse} the sum
+ * @throws {Error} kind "limit" past any of the caps
+ */
+func charge(used as DocUse, more as DocUse) {
+    def out as DocUse init DocUse{
+        blocks: $used.blocks + $more.blocks,
+        cells: $used.cells + $more.cells,
+        inlines: $used.inlines + $more.inlines,
+        chars: $used.chars + $more.chars,
+        pictures: $used.pictures
+    };
+    if ($more.pictures > 0) {
+        $out.pictures = countPictures($used.pictures, $more.pictures);
+    }
+    if ($out.blocks > MAX_BLOCKS) {
+        failLimit("more than " + convert.toString(MAX_BLOCKS) + " blocks");
+    }
+    if ($out.cells > MAX_CELLS) {
+        failLimit("more than " + convert.toString(MAX_CELLS) + " table cells");
+    }
+    if ($out.inlines > MAX_DOC_INLINES) {
+        failLimit("more than " + convert.toString(MAX_DOC_INLINES) + " inlines");
+    }
+    if ($out.chars > MAX_TEXT) {
+        failLimit("more than " + convert.toString(MAX_TEXT) + " characters of text");
+    }
+    return $out;
+}
 
 /**
  * Check a document against the rules every writer applies, so a document that
@@ -990,10 +1239,11 @@ def struct DocCheck {
  * reader calls it on what it read, and every writer before it writes.
  *
  * The rules: a page with a positive width and height up to 288000 twips and
- * margins from 0 that leave room between them; pictures with a plain unique
- * file name, a size from 1 to 100000 pixels and PNG, JPEG or GIF data of the
- * type they name; list definitions with a known format (`"bullet"` exactly
- * when unordered) and a start from 1; known block, inline and paragraph
+ * margins from 0 that leave room between them; pictures with a plain file name
+ * without control characters, unique whatever its case, a size from 1 to
+ * 100000 pixels and PNG, JPEG or GIF data of the type they name; list
+ * definitions with a known format (`"bullet"` exactly when unordered) and a
+ * start from 1 to 2147483647; known block, inline and paragraph
  * kinds, heading levels 1 to 6, alignments, list references with levels 0 to
  * 8, note, comment and picture references that exist, no note referred to
  * from a note; tables with a row or more, every row holding a cell or
@@ -1001,11 +1251,14 @@ def struct DocCheck {
  * `MAX_SPAN` that end inside the table and do not cover a column covered from
  * above; colours as six hex digits (either case), font sizes 0 or 2 to 3276
  * half-points, font names (runs and the document's) without `;`, bookmark
- * links without `"`; dates as ISO 8601; and in every string only
+ * links without `"`; dates that exist, as ISO 8601; and in every string only
  * characters XML 1.0 can carry. The caps: `MAX_NESTING`, `MAX_BLOCKS` (body,
  * header, footer, cells, notes and comment paragraphs together),
- * `MAX_INLINES` per paragraph, `MAX_CELLS` (grid slots of all tables) and
- * `MAX_TEXT`.
+ * `MAX_INLINES` per paragraph, `MAX_DOC_INLINES`, `MAX_CELLS` (grid slots of
+ * all tables), `MAX_TEXT`, and `MAX_INFLATED` bytes of pictures. A writer may
+ * repeat what the document holds once, so a note's content is counted at each
+ * reference, the headings (one block each) in each table of contents, and a
+ * picture at each inline that shows it.
  *
  * @param d {Document} the document
  * @throws {Error} kind "docs" for a value outside its rule; kind "limit" past a cap
@@ -1014,24 +1267,30 @@ def struct DocCheck {
  */
 export func checkDocument(d as Document) as null {
     checkPage($d.page);
-    def media as map of string to bool init {};
+    def media as map of string to int init {};
+    def folded as map of string to bool init {};
     def others as list of string init [];
     def texts as list of string init [];
     for (def i in 0..len($d.media)) {
         def name as string init $d.media[$i].name;
         checkMedia($d.media[$i]);
-        if (maps.has($media, $name)) {
+        # Package part names are the same when they differ in case only.
+        if (maps.has($folded, strings.lower($name))) {
             fail("two pictures are named " + quoted($name));
         }
-        $media[$name] = true;
+        $folded[strings.lower($name)] = true;
+        $media[$name] = len($d.media[$i].data);
         $others[] = $name;
     }
     for (def i in 0..len($d.lists)) {
         checkListDef($d.lists[$i]);
     }
-    def blocks as int init 0;
+    def used as DocUse init noUse();
     for (def i in 0..len($d.comments)) {
-        $blocks = $blocks + strings.count($d.comments[$i].text, "\n") + 1;
+        def lines as DocUse init noUse();
+        $lines.blocks = strings.count($d.comments[$i].text, "\n") + 1;
+        $lines.chars = len($d.comments[$i].text);
+        $used = charge($used, $lines);
         $texts[] = $d.comments[$i].text;
         $others[] = $d.comments[$i].author;
         $others[] = $d.comments[$i].date;
@@ -1053,25 +1312,52 @@ export func checkDocument(d as Document) as null {
         notes: len($d.notes),
         comments: len($d.comments),
         media: $media,
-        blocks: $blocks,
-        cells: 0,
+        used: $used,
+        noteUse: [],
+        noted: [],
+        contents: contentsUse($d),
         texts: $texts,
         others: $others
     };
+    # The notes first: a reference to one is charged with what it holds.
+    for (def i in 0..len($d.notes)) {
+        def before as DocUse init $c.used;
+        $c = checkBlocks($c, $d.notes[$i].blocks, 0, true);
+        $c.noteUse[] = DocUse{
+            blocks: $c.used.blocks - $before.blocks,
+            cells: $c.used.cells - $before.cells,
+            inlines: $c.used.inlines - $before.inlines,
+            chars: $c.used.chars - $before.chars,
+            pictures: $c.used.pictures - $before.pictures
+        };
+        $c.noted[] = false;
+    }
     $c = checkBlocks($c, $d.blocks, 0, false);
     $c = checkBlocks($c, $d.header, 0, false);
     $c = checkBlocks($c, $d.footer, 0, false);
-    for (def i in 0..len($d.notes)) {
-        $c = checkBlocks($c, $d.notes[$i].blocks, 0, true);
-    }
-    def text as string init strings.join($c.texts, "");
-    if (len($text) > MAX_TEXT) {
-        failLimit("more than " + convert.toString(MAX_TEXT) + " characters of text");
-    }
-    if (regex.matches(NON_XML, $text)) {
-        checkXmlChars($c.texts);
-    }
+    checkXmlChars($c.texts);
     checkXmlChars($c.others);
+}
+
+/**
+ * What one table of contents of each depth a document uses writes: a block and
+ * its text per heading listed.
+ *
+ * @param d {Document} the document
+ * @return {map of int to DocUse} the use by depth
+ */
+func contentsUse(d as Document) {
+    def out as map of int to DocUse init {};
+    def entries as map of int to list of ContentsEntry init contentsEntries($d);
+    for (def depth in $entries) {
+        def u as DocUse init noUse();
+        for (def e in $entries[$depth]) {
+            $u.blocks = $u.blocks + 1;
+            $u.chars = $u.chars + len($e.text);
+        }
+        $out[$depth] = $u;
+    }
+    return $out;
 }
 
 /**
@@ -1090,7 +1376,10 @@ func checkPage(pg as Page) {
     if ($pg.marginTop < 0 or $pg.marginBottom < 0 or $pg.marginLeft < 0 or $pg.marginRight < 0) {
         fail("a page margin is negative");
     }
-    if ($pg.marginLeft + $pg.marginRight >= $pg.width or
+    # Each alone first: the sum of two could overflow.
+    if ($pg.marginTop > MAX_PAGE_TWIPS or $pg.marginBottom > MAX_PAGE_TWIPS or
+        $pg.marginLeft > MAX_PAGE_TWIPS or $pg.marginRight > MAX_PAGE_TWIPS or
+        $pg.marginLeft + $pg.marginRight >= $pg.width or
         $pg.marginTop + $pg.marginBottom >= $pg.height) {
         fail("the page margins leave no room for text");
     }
@@ -1100,19 +1389,20 @@ func checkPage(pg as Page) {
  * Refuse a picture a package cannot hold.
  *
  * @param m {Media} the picture
- * @throws {Error} kind "docs" for a name that is not a plain file name, a size
- *   outside 1 to 100000 pixels, or data that is not the PNG, JPEG or GIF its
- *   type names
+ * @throws {Error} kind "docs" for a name that is not a plain file name or holds
+ *   a control character, a size outside 1 to 100000 pixels, or data that is
+ *   not the PNG, JPEG or GIF its type names
  */
 func checkMedia(m as Media) {
     if ($m.name == "" or strings.contains($m.name, "/") or strings.contains($m.name, "\\") or
         $m.name == "." or $m.name == "..") {
         fail("a picture name must be a plain file name, not " + quoted($m.name));
     }
+    if (regex.matches(CONTROL_CHARS, $m.name)) {
+        fail("a picture name holds a control character: " + quoted($m.name));
+    }
     if ($m.width < 1 or $m.height < 1 or $m.width > MAX_PICTURE_PX or $m.height > MAX_PICTURE_PX) {
-        fail("picture " + quoted($m.name) + " is " + convert.toString($m.width) + " x " +
-            convert.toString($m.height) + " pixels; each side must be 1 to " +
-            convert.toString(MAX_PICTURE_PX));
+        failPictureSize($m.name, $m.width, $m.height);
     }
     def types as list of string init ["image/png", "image/jpeg", "image/gif"];
     if (not lists.contains($types, $m.contentType)) {
@@ -1128,7 +1418,7 @@ func checkMedia(m as Media) {
  *
  * @param l {ListDef} the definition
  * @throws {Error} kind "docs" for an unknown format, a bullet list with a
- *   number format or the other way round, or a start below 1
+ *   number format or the other way round, or a start out of range
  */
 func checkListDef(l as ListDef) {
     if (not $l.ordered) {
@@ -1141,8 +1431,19 @@ func checkListDef(l as ListDef) {
         $l.format != "lowerRoman" and $l.format != "upperRoman") {
         fail("unknown number format " + quoted($l.format));
     }
-    if ($l.start < 1) {
-        fail("a list starts at 1 or more, not " + convert.toString($l.start));
+    checkListStart($l.start);
+}
+
+/**
+ * Refuse a first number the formats cannot hold.
+ *
+ * @param start {int} the first number
+ * @throws {Error} kind "docs" outside 1 to `MAX_LIST_START`
+ */
+func checkListStart(start as int) {
+    if ($start < 1 or $start > MAX_LIST_START) {
+        fail("a list starts at 1 to " + convert.toString(MAX_LIST_START) + ", not " +
+            convert.toString($start));
     }
 }
 
@@ -1150,12 +1451,63 @@ func checkListDef(l as ListDef) {
  * Refuse a document date that is set but not ISO 8601.
  *
  * @param iso {string} the date, or `""`
- * @throws {Error} kind "docs" for anything but `""` or an ISO 8601 date
+ * @throws {Error} kind "docs" for anything but `""` or an ISO 8601 date that exists
  */
 func checkDate(iso as string) {
-    if ($iso != "" and not regex.matches(ISO_DATE, $iso)) {
+    if ($iso != "" and normalDate($iso) == "") {
         fail("a date must be ISO 8601, not " + quoted($iso));
     }
+}
+
+/**
+ * An ISO 8601 date in the form XML dates take: `YYYY-MM-DD`, or
+ * `YYYY-MM-DDThh:mm:ss` with a fraction and a zone (`Z` or `+hh:mm`) where the
+ * date has them.
+ *
+ * @param iso {string} the date
+ * @return {string} the date, or `""` when it is no ISO 8601 date or does not
+ *   exist (a month 13, February 30, an hour 24, a zone past 14 hours)
+ */
+func normalDate(iso as string) {
+    def m as regex.Match init regex.find(ISO_DATE, $iso);
+    if ($m.start < 0) {
+        return "";
+    }
+    def year as int init convert.toInt($m.groups[0]);
+    def month as int init convert.toInt($m.groups[1]);
+    def day as int init convert.toInt($m.groups[2]);
+    if ($year < 1 or $month < 1 or $month > 12 or $day < 1) {
+        return "";
+    }
+    def days as list of int init [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    if ($year % 4 == 0 and ($year % 100 != 0 or $year % 400 == 0)) {
+        $days[1] = 29;
+    }
+    if ($day > $days[$month - 1]) {
+        return "";
+    }
+    def date as string init $m.groups[0] + "-" + $m.groups[1] + "-" + $m.groups[2];
+    if ($m.groups[3] == "") {
+        return $date;
+    }
+    def seconds as string init $m.groups[5];
+    if ($seconds == "") {
+        $seconds = "00";
+    }
+    if (convert.toInt($m.groups[3]) > 23 or convert.toInt($m.groups[4]) > 59 or
+        convert.toInt($seconds) > 59) {
+        return "";
+    }
+    def zone as string init $m.groups[7];
+    if (len($zone) > 1) {
+        $zone = $zone[..3] + ":" + $zone[len($zone) - 2..];
+        def hours as int init convert.toInt($zone[1..3]);
+        def minutes as int init convert.toInt($zone[4..]);
+        if ($minutes > 59 or $hours * 60 + $minutes > 14 * 60) {
+            return "";
+        }
+    }
+    return $date + "T" + $m.groups[3] + ":" + $m.groups[4] + ":" + $seconds + $m.groups[6] + $zone;
 }
 
 /**
@@ -1170,8 +1522,8 @@ func checkDate(iso as string) {
  */
 func checkBlocks(c as DocCheck, blocks as list of Block, depth as int, inNote as bool) {
     checkDepth($depth, "a table");
-    $c.blocks = $c.blocks + len($blocks);
-    if ($c.blocks > MAX_BLOCKS) {
+    $c.used.blocks = $c.used.blocks + len($blocks);
+    if ($c.used.blocks > MAX_BLOCKS) {
         failLimit("more than " + convert.toString(MAX_BLOCKS) + " blocks");
     }
     for (def i in 0..len($blocks)) {
@@ -1183,6 +1535,7 @@ func checkBlocks(c as DocCheck, blocks as list of Block, depth as int, inNote as
             $c = checkTable($c, $blocks[$i], $depth + 1, $inNote);
         } elseif ($kind == "toc") {
             checkContents($blocks[$i], $depth, $inNote);
+            $c.used = charge($c.used, $c.contents[$blocks[$i].level]);
             $c = checkInlines($c, $blocks[$i].inlines, $inNote);
         } elseif ($kind != "pagebreak") {
             fail("unknown block kind " + quoted($kind));
@@ -1325,8 +1678,8 @@ func checkTable(c as DocCheck, b as Block, depth as int, inNote as bool) {
  * @throws {Error} kind "limit" past `MAX_CELLS`
  */
 func countSlots(c as DocCheck, n as int) {
-    $c.cells = $c.cells + $n;
-    if ($c.cells > MAX_CELLS) {
+    $c.used.cells = $c.used.cells + $n;
+    if ($c.used.cells > MAX_CELLS) {
         failLimit("more than " + convert.toString(MAX_CELLS) + " table cells");
     }
     return $c;
@@ -1368,34 +1721,56 @@ func checkSpans(colspan as int, rowspan as int, left as int) {
  * @param inNote {bool} whether the paragraph is inside a footnote
  * @return {DocCheck} the walk with the inlines added
  * @throws {Error} kind "docs" for an inline outside its rules; kind "limit"
- *   past `MAX_INLINES` or `MAX_TEXT`
+ *   past `MAX_INLINES`, `MAX_DOC_INLINES`, `MAX_TEXT` or `MAX_INFLATED`
  */
 func checkInlines(c as DocCheck, inlines as list of Inline, inNote as bool) {
     if (len($inlines) > MAX_INLINES) {
         failLimit("a paragraph of more than " + convert.toString(MAX_INLINES) + " inlines");
     }
+    def more as DocUse init noUse();
+    $more.inlines = len($inlines);
+    $c.used = charge($c.used, $more);
+    $more.inlines = 0;
+    # A link is written once for the run of inlines that share it.
+    def last as string init "";
     for (def x in $inlines) {
         # Plain text, the most common inline, needs only its text gathered.
         if ($x.kind != "text" or $x.change != "" or $x.link != "" or $x.style.color != "" or
             $x.style.size != 0 or $x.style.font != "") {
             $c = checkInline($c, $x, $inNote);
+            if ($x.link != $last or $x.kind == "image") {
+                $more.chars = $more.chars + len($x.link);
+                $c.others[] = $x.link;
+            }
+            if ($x.style.font != "") {
+                $more.chars = $more.chars + len($x.style.font);
+                $c.others[] = $x.style.font;
+            }
         }
+        $last = $x.link;
+        $more.chars = $more.chars + len($x.text);
         $c.texts[] = $x.text;
+        if ($more.chars > 4096) {
+            $c.used = charge($c.used, $more);
+            $more.chars = 0;
+        }
     }
+    $c.used = charge($c.used, $more);
     return $c;
 }
 
 /**
  * Check an inline that is not plain text: its kind, reference, change, link
- * and formatting, gathering its font and link.
+ * and formatting, and charge what it refers to.
  *
  * @param c {DocCheck} the walk so far, for what references may point at
  * @param x {Inline} the inline
  * @param inNote {bool} whether it is inside a footnote
- * @return {DocCheck} the walk with the inline's font and link added
+ * @return {DocCheck} the walk, a note referred to again and a picture shown
+ *   charged; deleted tracked text is not written, so what it refers to is not
  * @throws {Error} kind "docs" for an unknown kind or change, a note, comment
  *   or picture that does not exist, a note inside a note, a bookmark link
- *   holding `"`, or formatting `checkRunStyle` refuses
+ *   holding `"`, or formatting `checkRunStyle` refuses; kind "limit" past a cap
  */
 func checkInline(c as DocCheck, x as Inline, inNote as bool) {
     if ($x.kind == "note") {
@@ -1405,6 +1780,12 @@ func checkInline(c as DocCheck, x as Inline, inNote as bool) {
         }
         if ($inNote) {
             fail("a note reference inside a note; notes do not nest");
+        }
+        if ($x.change != "delete") {
+            if ($c.noted[$x.note]) {
+                $c.used = charge($c.used, $c.noteUse[$x.note]);
+            }
+            $c.noted[$x.note] = true;
         }
     } elseif ($x.kind == "comment") {
         if ($x.note < 0 or $x.note >= $c.comments) {
@@ -1416,6 +1797,12 @@ func checkInline(c as DocCheck, x as Inline, inNote as bool) {
             fail("an image refers to picture " + quoted($x.media) +
                 ", which the document does not hold");
         }
+        if ($x.change != "delete") {
+            def shown as DocUse init noUse();
+            $shown.chars = len($x.media);
+            $shown.pictures = $c.media[$x.media];
+            $c.used = charge($c.used, $shown);
+        }
     } elseif ($x.kind != "text" and $x.kind != "tab" and $x.kind != "break") {
         fail("unknown inline kind " + quoted($x.kind));
     }
@@ -1426,12 +1813,6 @@ func checkInline(c as DocCheck, x as Inline, inNote as bool) {
         fail("a bookmark name cannot hold a double quote: " + quoted($x.link));
     }
     checkRunStyle($x.style);
-    if ($x.style.font != "") {
-        $c.others[] = $x.style.font;
-    }
-    if ($x.link != "") {
-        $c.others[] = $x.link;
-    }
     return $c;
 }
 

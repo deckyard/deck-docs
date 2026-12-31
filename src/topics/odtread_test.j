@@ -1018,10 +1018,14 @@ func testReadOdtHelpers() {
     testing.assertEqual(odtSpanCount("3", "x"), 3);
     testing.assertThrowsArgs("odtSpanCount", [convert.toString(MAX_SPAN + 1), "x"], "limit");
     testing.assertThrowsArgs("odtLengthUm", ["99999999999cm"], ERROR_KIND);
-    def u as OdtUse init odtCharge(OdtUse{blocks: 0, cells: 0, text: 0}, 1, 2, 3);
+    def u as OdtUse init odtCharge(
+        OdtUse{blocks: 0, cells: 0, text: 0, inlines: 0, hidden: false},
+        1,
+        2,
+        3);
     testing.assertEqual(
-        odtChargeCopies($u, OdtUse{blocks: 0, cells: 0, text: 0}, 2),
-        OdtUse{blocks: 3, cells: 6, text: 9});
+        odtChargeCopies($u, OdtUse{blocks: 0, cells: 0, text: 0, inlines: 0, hidden: false}, 2),
+        OdtUse{blocks: 3, cells: 6, text: 9, inlines: 0, hidden: false});
     testing.assertThrowsArgs("odtCharge", [$u, MAX_BLOCKS, 0, 0], "limit");
     testing.assertEqual(len(odtOutermost([missingNode()])), 1);
 }
@@ -1080,4 +1084,91 @@ func testReadOdtKeepsEachSizeOfAPicture() {
     }
     testing.assertEqual($got, ["a.png", "2-a.png", "a.png"]);
     testing.assertEqual([$d.media[0].width, $d.media[1].width], [96, 192]);
+}
+
+# A repeated row of a cell full of tabs costs little text but an inline per tab.
+func testReadOdtChargesTheInlinesOfRepeats() {
+    def cellXml as string init "<table:table-cell><text:p>" +
+        strings.replicate("<text:tab/>", 1000) +
+        "</text:p></table:table-cell>";
+    def few as string init "<table:table><table:table-row table:number-rows-repeated=\"3\">" +
+        $cellXml + "</table:table-row></table:table>";
+    def many as string init strings.replace(
+        $few,
+        "\"3\"",
+        "\"" + convert.toString(MAX_DOC_INLINES // 1000 + 1) + "\"");
+    testing.assertEqual(len(odttRead("", $few).blocks[0].rows), 3);
+    testing.assertThrowsArgs("odttRead", ["", $many], "limit");
+}
+
+func testReadOdtDropsHiddenText() {
+    def auto as string init '<style:style style:name="H" style:family="text">' +
+        '<style:text-properties text:display="none"/></style:style>' +
+        '<style:style style:name="S" style:family="text">' +
+        '<style:text-properties text:display="true"/></style:style>' +
+        '<style:style style:name="P" style:family="paragraph" style:parent-style-name="Q">' +
+        '<style:text-properties fo:font-weight="bold"/></style:style>' +
+        '<style:style style:name="Q" style:family="paragraph">' +
+        '<style:text-properties text:display="none"/></style:style>' +
+        '<style:style style:name="Title" style:family="paragraph" style:parent-style-name="Q"/>';
+    def body as string init '<text:p>a<text:span text:style-name="H">X<text:s/><text:tab/>' +
+        '<text:span text:style-name="S">b</text:span>X</text:span>c' +
+        '<text:hidden-text text:is-hidden="true">X</text:hidden-text>' +
+        '<text:hidden-text text:is-hidden="false">d</text:hidden-text></text:p>' +
+        '<text:p text:style-name="P">X</text:p><text:p text:style-name="Title">X</text:p>' +
+        '<text:p>X<text:hidden-paragraph text:is-hidden="true"/>X</text:p>' +
+        '<text:p>e<text:hidden-paragraph text:is-hidden="false"/></text:p>' +
+        '<text:section text:name="s" text:display="none"><text:p>X</text:p></text:section>' +
+        '<text:section text:name="t" text:display="condition" text:is-hidden="true">' +
+        '<text:p>X</text:p></text:section>' +
+        '<text:section text:name="u" text:display="condition"><text:p>f</text:p></text:section>';
+    testing.assertEqual(plainText(odttRead($auto, $body)), "abcd\ne\nf");
+}
+
+func testReadOdtDropsHiddenNotesAndPictures() {
+    def note as string init '<text:note text:note-class="footnote"><text:note-citation>1' +
+        '</text:note-citation><text:note-body><text:p>';
+    def shut as string init '</text:p></text:note-body></text:note>';
+    def frame as string init '<draw:frame svg:width="1cm" svg:height="1cm"><draw:image ' +
+        'xlink:href="Pictures/a.png"/></draw:frame>';
+    def body as string init '<text:section text:name="s" text:display="none"><text:p>' + $note +
+        'X' + $shut + $frame + '</text:p></text:section><text:p>a' + $note + 'shown' + $shut +
+        '</text:p>';
+    def d as Document init readOdt(odttPack(
+        odttContent("", "", $body),
+        "",
+        {"Pictures/a.png": encoding.fromText("base64", PNG_DOT)}));
+    testing.assertEqual(len($d.notes), 1);
+    testing.assertEqual(inlinesText($d.notes[0].blocks[0].inlines), "shown");
+    testing.assertEqual($d.blocks[0].inlines[1].note, 0);
+    testing.assertEqual(len($d.media), 0);
+}
+
+func testReadOdtIsStrictAboutTrackedChanges() {
+    def one as string init '<text:tracked-changes><text:changed-region text:id="c1">' +
+        '<text:deletion><text:p>gone</text:p></text:deletion></text:changed-region>' +
+        '</text:tracked-changes>';
+    def two as string init strings.replace($one, "c1", "c2");
+    testing.assertEqual(odttKind("", $one + '<text:p>a</text:p>'), "");
+    testing.assertEqual(odttKind("", $one + $two + '<text:p>a</text:p>'), "docs");
+    for (def mark in ["change", "change-start", "change-end"]) {
+        testing.assertEqual(
+            odttKind("", $one + '<text:p>a<text:' + $mark + ' text:change-id="c9"/></text:p>'),
+            "docs");
+        testing.assertEqual(
+            odttKind("", '<text:p>a<text:' + $mark + ' text:change-id="c9"/></text:p>'),
+            "docs");
+    }
+}
+
+func testReadOdtNumbersAListFromAnyStart() {
+    def auto as string init '<text:list-style style:name="L"><text:list-level-style-number ' +
+        'text:level="1" style:num-format="1" text:start-value="@"/></text:list-style>';
+    def body as string init '<text:list text:style-name="L"><text:list-item><text:p>a</text:p>' +
+        '</text:list-item></text:list>';
+    def d as Document init odttRead(strings.replace($auto, "@", "2147483647"), $body);
+    testing.assertEqual($d.lists[0].start, 2147483647);
+    testing.assertEqual(
+        odttKind(strings.replace($auto, "@", "99999999999999999999"), $body),
+        "docs");
 }

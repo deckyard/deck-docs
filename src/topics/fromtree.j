@@ -26,12 +26,12 @@ def struct TreeOut {
  *
  * @field images {map of string to string} image URL to media name
  * @field notes {map of string to int} footnote id or label to note index
- * @field firstList {int} how many lists were opened before this walk
+ * @field inNote {bool} whether a footnote's content is converted
  */
 def struct TreeContext {
     images as map of string to string,
     notes as map of string to int,
-    firstList as int
+    inNote as bool
 };
 
 /**
@@ -97,17 +97,17 @@ export func fromDoctree(tree as doctree.Node, opts? as TreeOptions) as Document 
             $noteIds[$label] = $i;
         }
     }
-    def ctx as TreeContext init TreeContext{images: $names, notes: $noteIds, firstList: 0};
+    def ctx as TreeContext init TreeContext{images: $names, notes: $noteIds, inNote: false};
     def body as list of doctree.Node init [$tree];
     if ($tree.kind == "document") {
         $body = $tree.children;
     }
-    def out as TreeOut init treeBlocks($body, $ctx, 0);
+    def out as TreeOut init treeBlocks($body, $ctx, 0, 0);
     $d.blocks = $out.blocks;
     $d.lists = $out.lists;
+    $ctx.inNote = true;
     for (def fn in $footnotes) {
-        $ctx.firstList = len($d.lists);
-        def note as TreeOut init treeBlocks($fn.children, $ctx, 0);
+        def note as TreeOut init treeBlocks($fn.children, $ctx, len($d.lists), 0);
         $d.notes[] = Note{blocks: $note.blocks};
         for (def l in $note.lists) {
             $d.lists[] = $l;
@@ -115,19 +115,6 @@ export func fromDoctree(tree as doctree.Node, opts? as TreeOptions) as Document 
     }
     checkDocument($d);
     return $d;
-}
-
-/**
- * Convert a doctree into a document, with the picture data for its images.
- *
- * @param tree {doctree.Node} a `"document"` node (or any block node)
- * @param images {map of string to bytes} picture data by image URL, as the tree writes it
- * @return {Document} the document
- * @throws {Error} what `fromDoctree` throws
- * @deprecated use `docs.fromDoctree` with `docs.TreeOptions`; removed in 0.4.0
- */
-export func fromDoctreeWith(tree as doctree.Node, images as map of string to bytes) as Document {
-    return fromDoctree($tree, TreeOptions{images: $images});
 }
 
 /**
@@ -177,27 +164,15 @@ export func fromMarkdown(md as string, opts? as TreeOptions) as Document {
 }
 
 /**
- * Convert Markdown into a document, with the picture data for its images.
- *
- * @param md {string} the Markdown source
- * @param images {map of string to bytes} picture data by image URL
- * @return {Document} the document
- * @throws {Error} what `fromMarkdown` throws
- * @deprecated use `docs.fromMarkdown` with `docs.TreeOptions`; removed in 0.4.0
- */
-export func fromMarkdownWith(md as string, images as map of string to bytes) as Document {
-    return fromMarkdown($md, TreeOptions{images: $images});
-}
-
-/**
  * Convert block nodes.
  *
  * @param nodes {list of doctree.Node} the nodes
  * @param ctx {TreeContext} the conversion context
+ * @param firstList {int} how many lists were opened before the node
  * @param depth {int} nesting depth
  * @return {TreeOut} the blocks and the lists they opened
  */
-func treeBlocks(nodes as list of doctree.Node, ctx as TreeContext, depth as int) {
+func treeBlocks(nodes as list of doctree.Node, ctx as TreeContext, firstList as int, depth as int) {
     checkDepth($depth, "a doctree block");
     def blocks as list of Block init [];
     def lists as list of ListDef init [];
@@ -212,9 +187,7 @@ func treeBlocks(nodes as list of doctree.Node, ctx as TreeContext, depth as int)
             $blocks[] = paragraph(treeInlines($inlineRun, plain(), "", $ctx, $depth + 1));
             $inlineRun = [];
         }
-        def sub as TreeContext init $ctx;
-        $sub.firstList = $ctx.firstList + len($lists);
-        def out as TreeOut init treeBlock($n, $sub, $depth);
+        def out as TreeOut init treeBlock($n, $ctx, $firstList + len($lists), $depth);
         for (def b in $out.blocks) {
             $blocks[] = $b;
         }
@@ -263,11 +236,12 @@ func roleOf(style as string, n as doctree.Node, ctx as TreeContext, depth as int
  *
  * @param n {doctree.Node} the node
  * @param ctx {TreeContext} the conversion context
+ * @param firstList {int} how many lists were opened before the node
  * @param depth {int} nesting depth
  * @return {TreeOut} the blocks and the lists they opened
  * @throws {Error} kind "docs" for a node kind this deck cannot hold
  */
-func treeBlock(n as doctree.Node, ctx as TreeContext, depth as int) {
+func treeBlock(n as doctree.Node, ctx as TreeContext, firstList as int, depth as int) {
     def k as string init $n.kind;
     if ($k == "heading") {
         def lvl as int init math.min(math.max($n.level, 1), 6);
@@ -303,20 +277,16 @@ func treeBlock(n as doctree.Node, ctx as TreeContext, depth as int) {
         return TreeOut{blocks: [pageBreak()], lists: []};
     }
     if ($k == "toc") {
-        def tocDepth as int init 6;
-        if (maps.has($n.attrs, "depth") and regex.matches('^[1-6]$', $n.attrs["depth"])) {
-            $tocDepth = convert.toInt($n.attrs["depth"]);
-        }
-        return TreeOut{blocks: [contents($tocDepth, $n.title)], lists: []};
+        return TreeOut{blocks: [contents(treeNumber($n, "depth", 6, 1, 6), $n.title)], lists: []};
     }
     if ($k == "list") {
-        return treeList($n, $ctx, $depth, 0);
+        return treeList($n, $ctx, $firstList, $depth, 0);
     }
     if ($k == "table") {
-        return treeTable($n, $ctx, $depth);
+        return treeTable($n, $ctx, $firstList, $depth);
     }
     if ($k == "quote" or $k == "admonition" or $k == "topic") {
-        return treeQuote($n, $ctx, $depth);
+        return treeQuote($n, $ctx, $firstList, $depth);
     }
     if ($k == "definition_list") {
         def blocks as list of Block init [];
@@ -325,9 +295,11 @@ func treeBlock(n as doctree.Node, ctx as TreeContext, depth as int) {
             if ($c.kind == "def_term") {
                 $blocks[] = roleOf("term", $c, $ctx, $depth).blocks[0];
             } else {
-                def sub as TreeContext init $ctx;
-                $sub.firstList = $ctx.firstList + len($lists);
-                def out as TreeOut init treeBlocks($c.children, $sub, $depth + 1);
+                def out as TreeOut init treeBlocks(
+                    $c.children,
+                    $ctx,
+                    $firstList + len($lists),
+                    $depth + 1);
                 for (def b in $out.blocks) {
                     if ($b.kind == "paragraph" and $b.style == "" and $b.listId == 0) {
                         $b.style = "definition";
@@ -350,13 +322,15 @@ func treeBlock(n as doctree.Node, ctx as TreeContext, depth as int) {
             } elseif ($c.kind == "caption") {
                 $blocks[] = roleOf("caption", $c, $ctx, $depth).blocks[0];
             } else {
-                def sub as TreeContext init $ctx;
-                $sub.firstList = $ctx.firstList + len($lists);
                 def body as list of doctree.Node init [$c];
                 if ($c.kind == "legend") {
                     $body = $c.children;
                 }
-                def out as TreeOut init treeBlocks($body, $sub, $depth + 1);
+                def out as TreeOut init treeBlocks(
+                    $body,
+                    $ctx,
+                    $firstList + len($lists),
+                    $depth + 1);
                 for (def b in $out.blocks) {
                     $blocks[] = $b;
                 }
@@ -373,11 +347,11 @@ func treeBlock(n as doctree.Node, ctx as TreeContext, depth as int) {
         if ($k == "footnote") {
             return TreeOut{blocks: [], lists: []};
         }
-        return treeBlocks($n.children, $ctx, $depth + 1);
+        return treeBlocks($n.children, $ctx, $firstList, $depth + 1);
     }
     if ($k == "container" or $k == "line_block" or $k == "document" or $k == "item" or
         $k == "def_desc") {
-        return treeBlocks($n.children, $ctx, $depth + 1);
+        return treeBlocks($n.children, $ctx, $firstList, $depth + 1);
     }
     fail("a doctree " + quoted($k) + " node cannot be converted");
 }
@@ -388,10 +362,11 @@ func treeBlock(n as doctree.Node, ctx as TreeContext, depth as int) {
  *
  * @param n {doctree.Node} the node
  * @param ctx {TreeContext} the conversion context
+ * @param firstList {int} how many lists were opened before the node
  * @param depth {int} nesting depth
  * @return {TreeOut} the blocks and the lists they opened
  */
-func treeQuote(n as doctree.Node, ctx as TreeContext, depth as int) {
+func treeQuote(n as doctree.Node, ctx as TreeContext, firstList as int, depth as int) {
     def blocks as list of Block init [];
     def title as string init $n.title;
     if ($n.kind == "admonition" and $title == "" and $n.lang != "") {
@@ -402,7 +377,7 @@ func treeQuote(n as doctree.Node, ctx as TreeContext, depth as int) {
         $t.style = "quote";
         $blocks[] = $t;
     }
-    def out as TreeOut init treeBlocks($n.children, $ctx, $depth + 1);
+    def out as TreeOut init treeBlocks($n.children, $ctx, $firstList, $depth + 1);
     for (def b in $out.blocks) {
         if ($b.kind == "paragraph" and $b.style == "" and $b.listId == 0) {
             $b.style = "quote";
@@ -418,10 +393,12 @@ func treeQuote(n as doctree.Node, ctx as TreeContext, depth as int) {
  * @param n {doctree.Node} the node
  * @param name {string} the attribute
  * @param missing {int} the value of a node without it
+ * @param lowest {int} the lowest value allowed
+ * @param highest {int} the highest value allowed
  * @return {int} the number
- * @throws {Error} kind "docs" for a value that is not a number
+ * @throws {Error} kind "docs" for a value that is not a number from `lowest` to `highest`
  */
-func treeNumber(n as doctree.Node, name as string, missing as int) {
+func treeNumber(n as doctree.Node, name as string, missing as int, lowest as int, highest as int) {
     def raw as string init doctree.attr($n, $name);
     if ($raw == "") {
         return $missing;
@@ -430,7 +407,16 @@ func treeNumber(n as doctree.Node, name as string, missing as int) {
         fail("a doctree " + quoted($n.kind) + " node has the " + $name + " " + quoted($raw) +
             ", not a number");
     }
-    return convert.toInt($raw);
+    def v as int init convert.toInt($raw);
+    if ($v < $lowest or $v > $highest) {
+        def bound as string init convert.toString($lowest) + " or more";
+        if ($v > $highest) {
+            $bound = convert.toString($highest) + " or less";
+        }
+        fail("a doctree " + quoted($n.kind) + " node has the " + $name + " " + $raw +
+            "; it must be " + $bound);
+    }
+    return $v;
 }
 
 /**
@@ -439,15 +425,17 @@ func treeNumber(n as doctree.Node, name as string, missing as int) {
  *
  * @param n {doctree.Node} the `"list"` node
  * @param ctx {TreeContext} the conversion context
+ * @param firstList {int} how many lists were opened before the node
  * @param depth {int} nesting depth
  * @param level {int} the list level, 0 to 8
  * @return {TreeOut} the blocks and the lists they opened (this one first)
  */
-func treeList(n as doctree.Node, ctx as TreeContext, depth as int, level as int) {
+func treeList(n as doctree.Node, ctx as TreeContext, firstList as int, depth as int, level as int) {
     checkDepth($depth, "a list");
     def ld as ListDef init bullets();
     if ($n.ordered) {
-        def start as int init math.max(treeNumber($n, "start", 1), 1);
+        # A list may count from 0 in Markdown; the model's start at 1.
+        def start as int init math.max(treeNumber($n, "start", 1, 0, MAX_LIST_START), 1);
         def formats as map of string to string init {
             "1": "decimal",
             "a": "lowerLetter",
@@ -462,7 +450,7 @@ func treeList(n as doctree.Node, ctx as TreeContext, depth as int, level as int)
         }
         $ld = numbering($fmt, $start);
     }
-    def id as int init $ctx.firstList + 1;
+    def id as int init $firstList + 1;
     def lists as list of ListDef init [$ld];
     def blocks as list of Block init [];
     for (def item in $n.children) {
@@ -503,9 +491,12 @@ func treeList(n as doctree.Node, ctx as TreeContext, depth as int, level as int)
                     $blocks[] = listItem($id, $level, $prefix);
                     $first = false;
                 }
-                def sub as TreeContext init $ctx;
-                $sub.firstList = $ctx.firstList + len($lists);
-                def nested as TreeOut init treeList($c, $sub, $depth + 1, math.min($level + 1, 8));
+                def nested as TreeOut init treeList(
+                    $c,
+                    $ctx,
+                    $firstList + len($lists),
+                    $depth + 1,
+                    math.min($level + 1, 8));
                 for (def b in $nested.blocks) {
                     $blocks[] = $b;
                 }
@@ -526,9 +517,7 @@ func treeList(n as doctree.Node, ctx as TreeContext, depth as int, level as int)
             if ($first) {
                 $blocks[] = listItem($id, $level, $prefix);
             }
-            def sub as TreeContext init $ctx;
-            $sub.firstList = $ctx.firstList + len($lists);
-            def out as TreeOut init treeBlock($c, $sub, $depth + 1);
+            def out as TreeOut init treeBlock($c, $ctx, $firstList + len($lists), $depth + 1);
             for (def b in $out.blocks) {
                 $blocks[] = $b;
             }
@@ -546,19 +535,22 @@ func treeList(n as doctree.Node, ctx as TreeContext, depth as int, level as int)
  *
  * @param n {doctree.Node} the `"table"` node
  * @param ctx {TreeContext} the conversion context
+ * @param firstList {int} how many lists were opened before the node
  * @param depth {int} nesting depth
  * @return {TreeOut} the table, and any lists its cells opened
  */
-func treeTable(n as doctree.Node, ctx as TreeContext, depth as int) {
+func treeTable(n as doctree.Node, ctx as TreeContext, firstList as int, depth as int) {
     checkDepth($depth, "a table");
     def rows as list of Row init [];
     def lists as list of ListDef init [];
     for (def r in $n.children) {
         def cells as list of Cell init [];
         for (def c in $r.children) {
-            def sub as TreeContext init $ctx;
-            $sub.firstList = $ctx.firstList + len($lists);
-            def out as TreeOut init treeBlocks($c.children, $sub, $depth + 1);
+            def out as TreeOut init treeBlocks(
+                $c.children,
+                $ctx,
+                $firstList + len($lists),
+                $depth + 1);
             def blocks as list of Block init $out.blocks;
             if ($c.align == "center" or $c.align == "right" or $c.align == "justify") {
                 for (def i in 0..len($blocks)) {
@@ -566,8 +558,8 @@ func treeTable(n as doctree.Node, ctx as TreeContext, depth as int) {
                 }
             }
             def cl as Cell init cell($blocks);
-            $cl.colspan = math.max(treeNumber($c, "colspan", 1), 1);
-            $cl.rowspan = math.max(treeNumber($c, "rowspan", 1), 1);
+            $cl.colspan = treeNumber($c, "colspan", 1, 1, math.MAX_INT);
+            $cl.rowspan = treeNumber($c, "rowspan", 1, 1, math.MAX_INT);
             $cells[] = $cl;
             for (def l in $out.lists) {
                 $lists[] = $l;
@@ -575,7 +567,7 @@ func treeTable(n as doctree.Node, ctx as TreeContext, depth as int) {
         }
         $rows[] = Row{cells: $cells};
     }
-    def header as int init math.min(math.max(treeNumber($n, "headerRows", 1), 0), len($rows));
+    def header as int init treeNumber($n, "headerRows", math.min(1, len($rows)), 0, len($rows));
     def blocks as list of Block init [];
     if ($n.title != "") {
         $blocks[] = styledParagraph("caption", [text($n.title)]);
@@ -639,6 +631,13 @@ func treeInlines(
             if (not maps.has($ctx.notes, $key)) {
                 fail("a footnote reference to " + quoted($n.text) +
                     ", which the document does not define");
+            }
+            if ($ctx.inNote) {
+                # Notes do not nest: the reference stays as text.
+                def i as Inline init styled("[" + $n.text + "]", $style);
+                $i.link = $target;
+                $out[] = $i;
+                continue;
             }
             $out[] = noteRef($ctx.notes[$key]);
             continue;

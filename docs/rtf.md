@@ -84,7 +84,11 @@ refused too. A font name that cannot be decoded is dropped.
 | a control word over 32 letters, a parameter over 10 digits, `\'` without two hex digits, `\bin` past the end | `"docs"` |
 | an unpaired UTF-16 surrogate in `\uN`, `\uN` outside -32768 to 65535, a negative `\ucN` | `"docs"` |
 | picture data that is not hex, or not the PNG or JPEG it claims | `"docs"` |
-| groups nested deeper than `MAX_NESTING` (100); more than `MAX_BLOCKS` blocks, `MAX_CELLS` cells or `MAX_TEXT` characters in the document; more than `MAX_INLINES` inlines in a paragraph; a span past `MAX_SPAN`; more than 4 Mi tokens or 256 MiB of input | `"limit"` |
+| groups nested deeper than `MAX_NESTING` (100); more than `MAX_BLOCKS` blocks, `MAX_CELLS` cells, `MAX_DOC_INLINES` inlines or `MAX_TEXT` characters in the document; a row definition of more than 16,384 cells; more than `MAX_INLINES` inlines in a paragraph; a span past `MAX_SPAN`; more than 4 Mi tokens or 256 MiB of input | `"limit"` |
+
+What a file states once and a document holds many times counts every time, on
+reading and on writing: a note at each reference to it, a picture's bytes at
+each inline that shows it, the headings in each table of contents.
 
 Pictures in formats the model cannot hold (WMF, EMF, PICT, DIB) are not
 malformed input: they are left out.
@@ -95,7 +99,7 @@ character, and a brace ends the skip. Normalised rather than refused, so the
 document passes `checkDocument`: a font size is clamped to 2 to 3276
 half-points; a page side of 0 or less is ignored and a larger one cut to
 288,000 twips; negative margins become positive and margins that fill the
-page are narrowed; a date out of range reads as `""`; a note inside a note
+page are narrowed; a date that does not exist reads as `""`; a note inside a note
 becomes text; a picture size out of range falls back to the picture's own;
 `"` is dropped from a bookmark name; U+FFFE, U+FFFF and control characters
 other than tab, line feed and carriage return are dropped.
@@ -122,8 +126,9 @@ Refused with kind `"docs"`, as `writeDocx` refuses them: an unknown role,
 heading level, alignment or inline kind, a list, note or picture that does not
 exist, a span below 1, a colour that is not six hex digits, a control
 character, plus what RTF cannot hold: a GIF picture, a footnote inside a
-footnote, a font name with `;`, a date that is not ISO 8601. Comments and
-the document language are not written.
+footnote, a font name with `;`, a date that is not ISO 8601 or
+does not exist. Comments and the document language are not written; deleted
+tracked text is left out and inserted text written as plain text.
 
 ## Round trips
 
@@ -139,6 +144,7 @@ header, footer, properties and page, with these differences:
 | media no inline refers to | dropped; pictures are named `image1.png`, `image2.jpg`, ... |
 | `language`, comments | lost |
 | neighbouring text inlines of the same formatting | one inline |
+| tracked changes | deleted text left out, inserted text without its `change` |
 | an empty cell | a cell holding one empty paragraph |
 | a table of contents' title | a bold paragraph before the `"toc"` block (RTF's `TOC` field has no title) |
 | `"` in a link target | `%22` |

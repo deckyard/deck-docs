@@ -300,7 +300,7 @@ func percentDecoded(s as string) {
 
 /**
  * The picture name a part's file name stands for: percent-decoded, unless
- * that is no plain file name.
+ * that is no plain file name. A control character left becomes `_`.
  *
  * @param base {string} the part's file name
  * @return {string} the name
@@ -308,8 +308,8 @@ func percentDecoded(s as string) {
 func plainPartName(base as string) {
     def name as string init percentDecoded($base);
     if ($name == "" or $name == "." or $name == ".." or regex.matches('[/\\]', $name) or
-        regex.matches(NON_XML, $name)) {
-        return $base;
+        regex.matches(CONTROL_CHARS, $name)) {
+        return regex.replace(CONTROL_CHARS, $base, "_");
     }
     return $name;
 }

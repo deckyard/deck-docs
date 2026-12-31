@@ -36,7 +36,7 @@ A paragraph's `style` is its role, not a format's style name:
 
 A list item is a paragraph with `listId` above 0, pointing 1-based into
 `lists`, and a `listLevel` from 0 to 8. A `ListDef` is bulleted or numbered,
-with a start and a number format for every level.
+with a start (1 to 2147483647) and a number format for every level.
 
 ## Inlines
 
@@ -49,7 +49,8 @@ with a start and a number format for every level.
 | `"comment"` | where comment `note` is anchored (read only) |
 
 `change` is `"insert"` or `"delete"` on text a reader found in a tracked
-change; `plainText` and the doctree bridge leave deleted text out.
+change; `plainText`, every writer and the doctree bridge leave deleted text
+out, and write inserted text as plain text.
 
 ## Building
 
@@ -89,6 +90,14 @@ covered from above is refused.
 
 `Page` is in twips (1/1440 inch): `a4()` (the default) and `letter()` give
 the two common sizes. Width above height is landscape.
+
+## Pictures and dates
+
+| Value | Rule |
+| --- | --- |
+| a picture's `name` | a plain file name without control characters, unique in the document, upper and lower case being the same |
+| `width`, `height` | 1 to 100,000 pixels; `addMedia` takes 0 for the picture's own |
+| `meta.created`, `meta.modified` | `""` or an ISO 8601 date that exists (`2026-02-30` does not) |
 
 ## Fonts
 

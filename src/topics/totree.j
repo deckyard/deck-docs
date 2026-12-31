@@ -190,21 +190,49 @@ func ttDocument(d as Document, urls as map of string to string) {
         };
     }
     if (len($d.notes) > 0) {
-        $children = ttNumberRefs($children, {}).nodes;
+        def refs as TtRefs init ttReadRefs($children, TtRefs{numbers: [], seen: {}});
+        if (len($refs.seen) < len($refs.numbers)) {
+            $children = ttNumberRefs($children, $refs.numbers, 0);
+        }
     }
     return doctree.Node{kind: "document", children: $children};
 }
 
 /**
- * Nodes with the ids of their note references settled.
+ * The note references of a tree, in document order.
  *
- * @field nodes {list of doctree.Node} the nodes
+ * @field numbers {list of int} for each reference, how many to its note there
+ *   are up to it
  * @field seen {map of string to int} how often each reference id occurred
  */
 def struct TtRefs {
-    nodes as list of doctree.Node,
+    numbers as list of int,
     seen as map of string to int
 };
+
+/**
+ * Count the note references of nodes.
+ *
+ * @param nodes {list of doctree.Node} the nodes, read in place
+ * @param acc {TtRefs} the references before them, moved in and out
+ * @return {TtRefs} the references with theirs added
+ */
+func ttReadRefs(nodes as list of doctree.Node, acc as TtRefs) {
+    for (def i in 0..len($nodes)) {
+        if ($nodes[$i].kind == "footnote_ref") {
+            def id as string init $nodes[$i].attrs["id"];
+            def n as int init 1;
+            if (maps.has($acc.seen, $id)) {
+                $n = $acc.seen[$id] + 1;
+            }
+            $acc.seen[$id] = $n;
+            $acc.numbers[] = $n;
+        } elseif (len($nodes[$i].children) > 0) {
+            $acc = ttReadRefs($nodes[$i].children, $acc);
+        }
+    }
+    return $acc;
+}
 
 /**
  * Give every reference to a note an id of its own, in document order: the
@@ -212,27 +240,47 @@ def struct TtRefs {
  * `fnref-1-2`, as `markdown.parse` names them.
  *
  * @param nodes {list of doctree.Node} the nodes
- * @param seen {map of string to int} how often each id occurred before them
- * @return {TtRefs} the nodes and the new counts
+ * @param numbers {list of int} the number of every reference in the tree
+ * @param first {int} how many references come before the nodes
+ * @return {list of doctree.Node} the nodes
  */
-func ttNumberRefs(nodes as list of doctree.Node, seen as map of string to int) {
-    def out as TtRefs init TtRefs{nodes: $nodes, seen: $seen};
+func ttNumberRefs(nodes as list of doctree.Node, numbers as list of int, first as int) {
+    def out as list of doctree.Node init $nodes;
+    def at as int init $first;
     for (def i in 0..len($nodes)) {
         if ($nodes[$i].kind == "footnote_ref") {
-            def id as string init $nodes[$i].attrs["id"];
-            def n as int init 1;
-            if (maps.has($out.seen, $id)) {
-                $n = $out.seen[$id] + 1;
-                $out.nodes[$i].attrs["id"] = $id + "-" + convert.toString($n);
+            if ($numbers[$at] > 1) {
+                $out[$i].attrs["id"] = $nodes[$i].attrs["id"] + "-" +
+                    convert.toString($numbers[$at]);
             }
-            $out.seen[$id] = $n;
+            $at = $at + 1;
         } elseif (len($nodes[$i].children) > 0) {
-            def inner as TtRefs init ttNumberRefs($nodes[$i].children, $out.seen);
-            $out.nodes[$i].children = $inner.nodes;
-            $out.seen = $inner.seen;
+            def held as int init ttCountRefs($nodes[$i].children);
+            if ($held > 0) {
+                $out[$i].children = ttNumberRefs($nodes[$i].children, $numbers, $at);
+                $at = $at + $held;
+            }
         }
     }
     return $out;
+}
+
+/**
+ * How many note references nodes hold.
+ *
+ * @param nodes {list of doctree.Node} the nodes
+ * @return {int} the count
+ */
+func ttCountRefs(nodes as list of doctree.Node) {
+    def n as int init 0;
+    for (def i in 0..len($nodes)) {
+        if ($nodes[$i].kind == "footnote_ref") {
+            $n = $n + 1;
+        } elseif (len($nodes[$i].children) > 0) {
+            $n = $n + ttCountRefs($nodes[$i].children);
+        }
+    }
+    return $n;
 }
 
 /**
@@ -276,7 +324,7 @@ func ttBlocks(
             continue;
         }
         if ($b.listId > 0) {
-            def lo as TtListOut init ttList($blocks, $i, 0, $lists, $urls, $notes, $depth + 1);
+            def lo as TtListOut init ttList($blocks, $i, 0, $lists, $urls, $notes);
             $out[] = $lo.node;
             $i = $lo.next;
             continue;
@@ -407,7 +455,8 @@ func ttDesc(paras as list of doctree.Node) {
 
 /**
  * A run of list paragraphs from `start` as a list: items of its list at its
- * level, deeper paragraphs as a list nested in the item before them.
+ * level, deeper paragraphs as a list nested in the item before them. The nine
+ * list levels bound the recursion.
  *
  * @param blocks {list of Block} the blocks
  * @param start {int} the index of the list's first paragraph
@@ -415,7 +464,6 @@ func ttDesc(paras as list of doctree.Node) {
  * @param lists {list of ListDef} the document's list definitions
  * @param urls {map of string to string} media name to image URL
  * @param notes {int} how many notes the document has
- * @param depth {int} nesting depth
  * @return {TtListOut} the list and the index after it
  * @throws {Error} kind "docs" for a list that does not exist
  */
@@ -425,9 +473,7 @@ func ttList(
     level as int,
     lists as list of ListDef,
     urls as map of string to string,
-    notes as int,
-    depth as int) {
-    checkDepth($depth, "a list");
+    notes as int) {
     def id as int init $blocks[$start].listId;
     if ($id > len($lists)) {
         fail("a paragraph refers to list " + convert.toString($id) + " of " +
@@ -467,14 +513,7 @@ func ttList(
         if (len($items) == 0) {
             $items[] = doctree.Node{kind: "item", children: []};
         }
-        def sub as TtListOut init ttList(
-            $blocks,
-            $i,
-            $b.listLevel,
-            $lists,
-            $urls,
-            $notes,
-            $depth + 1);
+        def sub as TtListOut init ttList($blocks, $i, $b.listLevel, $lists, $urls, $notes);
         $items[len($items) - 1].children[] = $sub.node;
         $i = $sub.next;
     }
@@ -519,7 +558,7 @@ func ttTable(
                 $c.blocks[0].listId == 0) {
                 $kids = ttInlines($c.blocks[0].inlines, $urls, $notes);
             } else {
-                $kids = ttBlocks($c.blocks, $lists, $urls, $notes, $depth + 1);
+                $kids = ttBlocks($c.blocks, $lists, $urls, $notes, $depth);
             }
             if (len($c.blocks) > 0 and
                 ($c.blocks[0].align == "center" or $c.blocks[0].align == "right")) {

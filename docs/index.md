@@ -41,7 +41,7 @@ it, so `docs.` reaches all of them.
 | Kind | Raised for |
 | --- | --- |
 | `"docs"` | A malformed file, a format this deck does not read, a document a format cannot hold (a list, note or picture that does not exist, a character XML forbids), a bad argument |
-| `"limit"` | A reached cap: `MAX_NESTING`, `MAX_BLOCKS`, `MAX_SPAN`, `MAX_CELLS`, `MAX_INLINES`, `MAX_TEXT`, `MAX_INFLATED`, `MAX_ENTRIES`; an XML part nested past 400 levels or holding more than about 2 million nodes; an RTF file past 4 Mi tokens or 256 MiB |
+| `"limit"` | A reached cap: `MAX_NESTING`, `MAX_BLOCKS`, `MAX_SPAN`, `MAX_CELLS`, `MAX_INLINES`, `MAX_DOC_INLINES`, `MAX_TAGS`, `MAX_TEXT`, `MAX_INFLATED`, `MAX_ENTRIES`; an XML part nested past 400 levels or holding more than about 2 million nodes; an RTF file past 4 Mi tokens or 256 MiB |
 
 The generic kinds a library raises (`"limit"`, `"timeout"`, `"closed"`,
 `"net"`, `"cancelled"`) pass through unchanged; any other fault while reading

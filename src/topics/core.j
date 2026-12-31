@@ -42,10 +42,26 @@ export def const MAX_CELLS as int init 200000;
 export def const MAX_INLINES as int init 100000;
 
 /**
+ * The most inlines one document may hold, the body, every table cell, note,
+ * header and footer together. What a file states once and a document holds
+ * many times is counted every time: a repeated table cell or row, and a note at
+ * each reference to it.
+ */
+export def const MAX_DOC_INLINES as int init 300000;
+
+/**
  * The most characters of text one document may hold, counted as a reader
- * expands it (repeated spaces, tabs, line breaks included): 64 Mi.
+ * expands it (repeated spaces, tabs, line breaks included) and a writer
+ * repeats it (a note at each reference, a heading in each table of contents):
+ * 64 Mi. Link targets, font names and picture names count too.
  */
 export def const MAX_TEXT as int init 67108864;
+
+/**
+ * The most tags (comments and processing instructions included) the parts of
+ * one template may hold, before and after its rows are repeated.
+ */
+export def const MAX_TAGS as int init 2000000;
 
 /**
  * Raise this deck's error.
@@ -142,8 +158,8 @@ func localName(name as string) {
 }
 
 /**
- * Escape a string for XML character data or an attribute value (all five
- * predefined entities).
+ * Escape a string for XML character data (all five predefined entities); for
+ * an attribute value `xmlAttribute`.
  *
  * @param s {string} the text to escape
  * @return {string} the text with `& < > " '` replaced by entities
@@ -156,6 +172,24 @@ func xmlEscape(s as string) {
     $out = strings.replace($out, ">", "&gt;");
     $out = strings.replace($out, "\"", "&quot;");
     return strings.replace($out, "'", "&apos;");
+}
+
+/**
+ * Escape a string for an XML attribute value: as `xmlEscape`, and tab, line
+ * feed and carriage return as character references, as a parser reads each of
+ * them as a space where it stands literally.
+ *
+ * @param s {string} the text to escape
+ * @return {string} the attribute value
+ */
+func xmlAttribute(s as string) {
+    def out as string init xmlEscape($s);
+    if (not regex.matches('[\t\n\r]', $out)) {
+        return $out;
+    }
+    $out = strings.replace($out, "\t", "&#9;");
+    $out = strings.replace($out, "\n", "&#10;");
+    return strings.replace($out, "\r", "&#13;");
 }
 
 /**
@@ -265,7 +299,8 @@ func lineFeeds(s as string) {
 
 /**
  * Count a picture's bytes against `MAX_INFLATED`: a package may show one
- * picture at many sizes, each a `Media` holding the data.
+ * picture at many sizes, each a `Media` holding the data, and RTF and HTML
+ * hold a picture once per inline that shows it.
  *
  * @param total {int} the bytes so far
  * @param size {int} the picture's bytes

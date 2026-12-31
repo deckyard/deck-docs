@@ -38,6 +38,7 @@ Only the packaged `.odt` is read. A flat `.fodt` (one XML file) is refused.
 | `table:table` | table; `table:number-columns-spanned` / `number-rows-spanned` as spans, covered cells left out, rows in a leading `table:table-header-rows` as `headerRows`, row groups and repeats expanded, tables in cells |
 | `text:tracked-changes` | text between `text:change-start` and `text:change-end` of an insertion: `change` `"insert"`; a `text:change` of a deletion: a `"delete"` inline holding the deleted paragraphs, joined by `\n` |
 | `text:table-of-content` in the body | a `"toc"` block: its depth from `text:outline-level` (3 without, at most 6), its title from `text:index-title`; the entries left out |
+| `text:display="none"` in a text or paragraph style, `text:hidden-text` and `text:hidden-paragraph` with `text:is-hidden="true"`, a `text:section` with `text:display="none"` or a condition that held (`text:is-hidden="true"`) | hidden text, dropped, with the notes and pictures in it; a paragraph hidden as a whole is left out |
 | `text:section`, other indexes (and a table of contents in a section or a table), fields (`text:page-number`, ...) | their content |
 | `styles.xml` master page `Standard` (else the first) | `header` / `footer` from `style:header` / `style:footer`, `page` from its page layout |
 | `meta.xml` | `meta`; several `meta:keyword` joined by `", "`, `meta:initial-creator` else `dc:creator` as `author` |
@@ -93,13 +94,19 @@ alone.
 | a span of 0 or less, a font size of 0 or less or past 1638 pt, a page side outside 1 to 288,000 twips, margins that leave no room, anything `checkDocument` refuses | `"docs"` |
 | a bad `text:c`, `text:outline-level`, `text:start-value`, span or repeat count, a bad length or `fo:text-align` | `"docs"` |
 | a frame referring to a member the package does not hold | `"docs"` |
-| more than `MAX_BLOCKS` blocks, `MAX_CELLS` cells (repeats multiplied, counted before the rows are built) or `MAX_TEXT` characters (spaces and tabs expanded) in the whole document; a row of more than 16,384 cells, a `text:s` of more than 10,000 spaces, a span past `MAX_SPAN` | `"limit"` |
-| spans, lists, sections or tables nested past `MAX_NESTING`, a style chain longer than that (or a cycle) | `"limit"` |
+| more than one `text:tracked-changes` in `office:text`; a `text:change`, `text:change-start` or `text:change-end` whose id no `text:changed-region` has | `"docs"` |
+| more than `MAX_BLOCKS` blocks, `MAX_CELLS` cells (repeats multiplied, counted before the rows are built), `MAX_DOC_INLINES` inlines or `MAX_TEXT` characters (spaces and tabs expanded) in the whole document; more than `MAX_INLINES` inlines in a paragraph; a row of more than 16,384 cells, a `text:s` of more than 10,000 spaces, a span past `MAX_SPAN` | `"limit"` |
+| spans nested past `MAX_NESTING`, tables past it, lists and sections (within one cell) past it, a style chain longer than that (or a cycle) | `"limit"` |
+
+What a file states once and a document holds many times counts every time, on
+reading and on writing: a note at each reference to it, a picture's bytes at
+each inline that shows it, the headings in each table of contents.
 
 A paragraph or text style name that names no style is read as plain body text.
 Comments and CDATA inside a paragraph are handled (CDATA is text).
 Normalised rather than refused: negative margins (absolute value), a date
-that is not ISO 8601 (`""`), a note inside a note (its text is read in
+that is not ISO 8601 or does not exist (`""`), a control character in a
+picture's file name (`_`), a note inside a note (its text is read in
 place), a picture side outside 1 to 100,000 px (clamped), a font list
 `A;B` (its first name), a half-point size (rounded up to 2), a row with no cell under
 no span (one empty cell), a row span past the last row (cut).
@@ -123,7 +130,7 @@ no span (one empty cell), a row span past the last row (cut).
 | a page break | an empty paragraph whose style breaks the page before it |
 | a table of contents | `text:table-of-content` over the outline to its depth, its body listing the headings in `Contents_20_1` to `_6`, a title in `Contents_20_Heading` |
 | `header` / `footer`, `page` | the `Standard` master page and its page layout |
-| `meta` | `meta.xml` |
+| `meta` | `meta.xml`, dates as `YYYY-MM-DD` or `YYYY-MM-DDThh:mm:ss` with the fraction and zone they have |
 
 The same document always gives the same bytes. Comments are not written;
 deleted tracked text is left out and inserted text written as plain text.
@@ -140,6 +147,8 @@ deleted tracked text is left out and inserted text written as plain text.
 | `align` `"left"` | `""` |
 | a monospace `font` without `code` | `code` set |
 | an empty table cell | one empty paragraph |
+| tracked changes | deleted text left out, inserted text without its `change` |
+| comments | left out |
 
 ## Performance
 

@@ -672,3 +672,58 @@ func testRtfReadLimitsSpans() {
         strings.replicate('\trowd\clvmrg\cellx100\pard\intbl\cell\row ', MAX_SPAN - 1) + '}';
     testing.assertEqual(rtfReadText($ok).blocks[0].rows[0].cells[0].rowspan, MAX_SPAN);
 }
+
+func testReadRtfCountsInlinesOverTheDocument() {
+    def flows as list of RtfFlow init [rtfNewFlow(), rtfNewFlow()];
+    $flows[0].runs = MAX_DOC_INLINES - 1;
+    $flows = rtfAddInline($flows, 1, tab());
+    testing.assertEqual(len($flows[1].inlines), 1);
+    testing.assertThrowsArgs("rtfAddInline", [$flows, 0, tab()], "limit");
+    $flows[1].pieces = ["x"];
+    testing.assertThrowsArgs("rtfFlush", [$flows, 1], "limit");
+}
+
+func testReadRtfCapsARowDefinition() {
+    def cells as string init strings.replicate('\cellx9', RTF_MAX_DEFS);
+    testing.assertEqual(
+        len(rtfReadText('{\rtf1\trowd' + $cells + '\intbl a\cell\row}').blocks[0].rows),
+        1);
+    testing.assertThrowsArgs(
+        "rtfReadText",
+        ['{\rtf1\trowd' + $cells + '\cellx9\intbl a\cell\row}'],
+        "limit");
+}
+
+# A row keeps the part of the definition its cells use.
+func testRtfEndRowKeepsTheDefsOfItsCells() {
+    def flows as list of RtfFlow init [rtfNewFlow()];
+    def defs as list of RtfCellDef init [];
+    for (def i in 1..100) {
+        $defs[] = RtfCellDef{right: $i, hmerge: 0, vmerge: 0};
+    }
+    $flows[0].defs = [$defs];
+    $flows[0].headers = [false];
+    $flows = rtfEndCell($flows, 0, 1);
+    $flows = rtfEndCell($flows, 0, 1);
+    $flows = rtfEndRow($flows, 0, 1);
+    testing.assertEqual($flows[0].tables[0].rows[0].defs, $defs[..2]);
+}
+
+# Closing a table in a cell must not copy the rows read around it.
+func nestedTables(rows as int) {
+    def row as string init '\pard\intbl\itap2 x\nestcell{\*\nesttableprops\trowd\cellx500' +
+        '\nestrow}\pard\intbl\cell\trowd\cellx1000\row' + "\n";
+    return '{\rtf1\ansi ' + strings.replicate($row, $rows) + '}';
+}
+
+func testReadRtfNestedTablesAreLinear() {
+    def small as string init nestedTables(250);
+    def large as string init nestedTables(2000);
+    def t0 as int init time.unixMilliseconds(time.now());
+    testing.assertEqual(len(rtfReadText($small).blocks[0].rows), 250);
+    def t1 as int init time.unixMilliseconds(time.now());
+    def d as Document init rtfReadText($large);
+    def t2 as int init time.unixMilliseconds(time.now());
+    testing.assertEqual($d.blocks[0].rows[1999].cells[0].blocks[0].kind, "table");
+    testing.assertTrue($t2 - $t1 < 14 * ($t1 - $t0) + 500);
+}
